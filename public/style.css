@@ -291,3 +291,9 @@ input[aria-invalid="true"] { border-color: var(--red); background: var(--red-sof
 .ledger-sum b { font-size: 19px; }
 h3.month { margin: 22px 0 6px; font-size: 15px; color: var(--ink-2); }
 @media (max-width: 560px) { .ledger-sum { grid-template-columns: 1fr; } }
+
+/* ---------- 키보드 사용자 ---------- */
+.skip { position: absolute; left: 12px; top: -60px; z-index: 50; background: var(--ink); color: #fff; padding: 10px 16px; border-radius: 10px; font-weight: 700; text-decoration: none; }
+.skip:focus { top: 12px; }
+a:focus-visible, button:focus-visible, .chip:focus-visible, summary:focus-visible { outline: 3px solid var(--yellow-deep); outline-offset: 2px; border-radius: 8px; }
+main:focus, h1:focus { outline: none; }

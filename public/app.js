@@ -135,7 +135,7 @@ async function act(btn, fn) {
 // ---------- 내비게이션 ----------
 function renderNav() {
   const here = location.hash || '#/';
-  const link = (href, text, match = h => h === href) => `<a href="${href}" class="${match(here) ? 'active' : ''}">${text}</a>`;
+  const link = (href, text, match = h => h === href) => `<a href="${href}" class="${match(here) ? 'active' : ''}"${match(here) ? ' aria-current="page"' : ''}>${text}</a>`;
   const main = link('#/', '산책 모집', h => h === '#/' || h.startsWith('#/requests'))
     + link('#/community', '커뮤니티', h => (h.startsWith('#/community') && h !== '#/community/ROUTE') || h.startsWith('#/posts') || h.startsWith('#/write'))
     + link('#/community/ROUTE', '추천 산책로');
@@ -806,9 +806,10 @@ const routes = [
   [/^#\/community(?:\/(ROUTE|BOAST|FREE))?$/, views.community, false], [/^#\/posts\/(\d+)$/, views.post, false],
   [/^#\/write(?:\/(ROUTE|BOAST|FREE))?$/, views.write, true], [/^#\/posts\/(\d+)\/edit$/, id => views.write(null, id), true]
 ];
+let moved = false; // 첫 로드에는 초점을 옮기지 않고, 이동할 때만 옮깁니다.
 async function route() {
   const hash = location.hash || '#/';
-  if (hash === '#walks') return; // 홈 안의 섹션 이동
+  if (hash === '#walks' || hash === '#view') return; // 홈 안의 섹션 이동, 본문 건너뛰기
   renderNav();
   for (const [re, view, needLogin] of routes) {
     const m = hash.match(re);
@@ -820,6 +821,9 @@ async function route() {
     catch (e) { $view.innerHTML = errorView(e); }
     finally { clearTimeout(loading); }
     window.scrollTo(0, 0);
+    // 화면이 바뀌면 제목으로 초점을 옮겨, 화면 읽기 프로그램이 새 화면을 처음부터 읽게 합니다.
+    const h1 = $view.querySelector('h1');
+    if (h1 && moved) { h1.tabIndex = -1; h1.focus({ preventScroll: true }); }
     return;
   }
   $view.innerHTML = errorView({ status: 404, message: '주소를 다시 확인해 주세요.' });
@@ -839,7 +843,8 @@ function errorView(e) {
 (async () => {
   [state.config, state.regions] = await Promise.all([api('/api/config'), api('/api/regions')]);
   await refreshMe();
-  window.addEventListener('hashchange', route);
+  window.addEventListener('hashchange', () => { moved = true; route(); });
+  document.getElementById('skip').onclick = e => { e.preventDefault(); $view.focus(); };
   document.addEventListener('click', e => { if (e.target.closest('[data-reload]')) location.reload(); });
   route();
 })();

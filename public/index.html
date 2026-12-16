@@ -8,6 +8,7 @@
   <link rel="stylesheet" href="/style.css">
 </head>
 <body>
+  <a class="skip" href="#view" id="skip">본문으로 건너뛰기</a>
   <header class="topbar">
     <div class="topbar-in">
       <a class="brand" href="#/" aria-label="산책 품앗이 홈">
@@ -17,7 +18,7 @@
       <nav id="nav" aria-label="주 메뉴"></nav>
     </div>
   </header>
-  <main id="view" aria-live="polite"></main>
+  <main id="view" tabindex="-1"></main>
   <footer class="site-foot">산책 품앗이 · 이웃끼리 강아지 산책을 주고받는 발자국 품앗이</footer>
   <div id="toast" role="status"></div>
   <script type="module" src="/app.js"></script>
