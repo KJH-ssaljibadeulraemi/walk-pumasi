@@ -8,6 +8,16 @@ if (!process.argv.includes('--yes')) {
   process.exit(0);
 }
 if (existsSync(dbPath) && !statSync(dbPath).isFile()) throw new Error('DB_PATH는 파일이어야 합니다.');
-for (const suffix of ['', '-wal', '-shm', '-journal']) rmSync(dbPath + suffix, { force: true });
+try {
+  for (const suffix of ['', '-wal', '-shm', '-journal']) rmSync(dbPath + suffix, { force: true });
+} catch (e) {
+  // Windows에서는 다른 프로그램이 파일을 열고 있으면 지울 수 없습니다(EPERM/EBUSY).
+  if (e.code !== 'EPERM' && e.code !== 'EBUSY') throw e;
+  console.error(`DB 파일을 지울 수 없습니다(${e.code}): 다른 프로그램이 파일을 사용 중입니다.\n` +
+    '1) 실행 중인 서버(npm start)를 Ctrl+C로 끄고\n' +
+    '2) VS Code 등에서 연 data 폴더의 DB 파일 탭을 닫은 뒤\n' +
+    '3) OneDrive 동기화 중이면 잠시 기다렸다가 다시 실행하세요.');
+  process.exit(1);
+}
 openDb(dbPath).close();
 console.log('초기화 완료. 예시 데이터: DEMO_PASSWORD=... npm run db:seed');
