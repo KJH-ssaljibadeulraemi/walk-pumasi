@@ -1,13 +1,19 @@
 // 시연·채점용 예시 데이터를 넣습니다.
 // 비밀번호는 저장소에 넣지 않고 DEMO_PASSWORD 환경변수로 받습니다.
-//   DEMO_PASSWORD='원하는비밀번호' npm run db:seed
+//   macOS/Linux:      DEMO_PASSWORD='8자이상비밀번호' npm run db:seed
+//   Windows PowerShell: $env:DEMO_PASSWORD='8자이상비밀번호'; npm run db:seed
 import { openDb } from '../src/db.js';
 import { createRepository } from '../src/repository.js';
 import { createService } from '../src/service.js';
 
 const password = process.env.DEMO_PASSWORD;
 if (!password || password.length < 8) {
-  console.error('DEMO_PASSWORD 환경변수(8자 이상)를 지정해주세요. 예) DEMO_PASSWORD=MyDemoPass1 npm run db:seed');
+  const now = password ? ` 지금 값은 ${password.length}자입니다.` : '';
+  console.error([
+    `DEMO_PASSWORD 환경변수(8자 이상)를 지정해주세요.${now}`,
+    "  macOS/Linux:        DEMO_PASSWORD='MyDemoPass1' npm run db:seed",
+    "  Windows PowerShell: $env:DEMO_PASSWORD='MyDemoPass1'; npm run db:seed"
+  ].join('\n'));
   process.exit(1);
 }
 

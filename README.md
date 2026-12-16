@@ -93,12 +93,12 @@ npm ci                  # 의존성 설치
 npm test                # 자동화 테스트 (임시 DB 사용, 실제 DB에 영향 없음)
 
 # 예시 데이터 넣기 (시연 계정 비밀번호는 환경변수로 지정)
-DEMO_PASSWORD='원하는비밀번호' npm run db:seed
+DEMO_PASSWORD='8자이상비밀번호' npm run db:seed
 
 npm start               # http://127.0.0.1:3000
 ```
 
-Windows PowerShell에서는 `$env:DEMO_PASSWORD="원하는비밀번호"; npm run db:seed`처럼 지정합니다.
+Windows PowerShell에서는 `$env:DEMO_PASSWORD="8자이상비밀번호"; npm run db:seed`처럼 지정합니다.
 
 `.env` 파일을 쓰려면 `.env.example`을 복사해 값을 채운 뒤 `npm run start:env`로 실행합니다.
 
