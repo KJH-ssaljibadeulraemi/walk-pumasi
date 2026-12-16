@@ -487,6 +487,26 @@ views.newRequest = async () => {
   }); };
 };
 
+// 발자국 내역: 이번 달 요약 + 월별로 묶은 표
+function ledgerPane(ledger) {
+  if (!ledger.length) return '<p class="empty">아직 발자국 내역이 없어요.</p>';
+  const ym = iso => { const d = new Date(iso); return `${d.getFullYear()}년 ${d.getMonth() + 1}월`; };
+  const thisMonth = ym(new Date().toISOString());
+  const sum = (rows, test) => rows.filter(test).reduce((a, l) => a + l.amount, 0);
+  const cur = ledger.filter(l => ym(l.createdAt) === thisMonth);
+  const earned = sum(cur, l => l.type === 'REWARD'), charged = sum(cur, l => l.type === 'PURCHASE' || l.type === 'SIGNUP');
+  const net = sum(cur, l => l.type === 'HOLD' || l.type === 'REFUND');   // 걸어둔 것 − 돌려받은 것
+  const summary = `<div class="ledger-sum" aria-label="${thisMonth} 요약">
+    <div><span>${thisMonth} 산책 적립</span><b class="plus">+${n(earned)}</b></div>
+    <div><span>충전·가입 보너스</span><b>+${n(charged)}</b></div>
+    <div><span>산책 부탁에 쓴 발자국</span><b class="minus">${n(net)}</b></div></div>`;
+  const months = [...new Set(ledger.map(l => ym(l.createdAt)))];
+  return summary + months.map(m => `<h3 class="month">${m}</h3><table><tr><th>일시</th><th>내용</th><th class="num">변동</th><th class="num">잔액</th></tr>${
+    ledger.filter(l => ym(l.createdAt) === m).map(l => `<tr>
+      <td class="small">${esc(fmt(l.createdAt))}</td><td>${LEDGER[l.type]}${l.requestId ? ` <a class="small muted" href="#/requests/${l.requestId}">#${l.requestId}</a>` : ''}</td>
+      <td class="num ${l.amount > 0 ? 'plus' : 'minus'}">${l.amount > 0 ? '+' : ''}${n(l.amount)}</td><td class="num">${n(l.balanceAfter)}</td></tr>`).join('')}</table>`).join('');
+}
+
 views.me = async () => {
   const [reqs, apps, walks, ledger] = await Promise.all([api('/api/me/requests'), api('/api/me/applications'), api('/api/me/walks'), api('/api/me/ledger')]);
   await refreshMe(); renderNav();
@@ -501,9 +521,7 @@ views.me = async () => {
     walks: walks.length ? `<table><tr><th>시간</th><th>보호자</th><th>반려견</th><th>상태</th><th class="num">적립</th></tr>${walks.map(r => `<tr>
       <td><a href="#/requests/${r.id}">${esc(fmt(r.startAt))}</a></td><td>${esc(r.ownerName)}</td><td>${r.dogs.map(d => esc(d.name)).join(', ')}</td>
       <td>${badge('s-' + r.status, REQ_STATUS[r.status])}</td><td class="num reward">${paw(r.reward)}</td></tr>`).join('')}</table>` : '<p class="empty">매칭된 산책이 없어요.</p>',
-    ledger: `<table><tr><th>일시</th><th>내용</th><th class="num">변동</th><th class="num">잔액</th></tr>${ledger.map(l => `<tr>
-      <td class="small">${esc(fmt(l.createdAt))}</td><td>${LEDGER[l.type]}${l.requestId ? ` <a class="small muted" href="#/requests/${l.requestId}">#${l.requestId}</a>` : ''}</td>
-      <td class="num ${l.amount > 0 ? 'plus' : 'minus'}">${l.amount > 0 ? '+' : ''}${n(l.amount)}</td><td class="num">${n(l.balanceAfter)}</td></tr>`).join('')}</table>`
+    ledger: ledgerPane(ledger)
   };
   const names = { reqs: `내가 부탁한 산책 (${reqs.length})`, apps: `내가 지원한 산책 (${apps.length})`, walks: `내가 맡은 산책 (${walks.length})`, ledger: '발자국 내역' };
   $view.innerHTML = `<h1>${esc(state.me.name)}님의 활동</h1><p class="sub">보유 발자국 <b class="cost">${paw(state.me.points)}</b> · <a href="#/charge">충전하기</a></p>
