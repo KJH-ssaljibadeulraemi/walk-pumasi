@@ -297,3 +297,14 @@ h3.month { margin: 22px 0 6px; font-size: 15px; color: var(--ink-2); }
 .skip:focus { top: 12px; }
 a:focus-visible, button:focus-visible, .chip:focus-visible, summary:focus-visible { outline: 3px solid var(--yellow-deep); outline-offset: 2px; border-radius: 8px; }
 main:focus, h1:focus { outline: none; }
+
+/* ---------- 게시글 신고 ---------- */
+.pill-red { background: var(--red-soft); color: #8c2f2a; }
+.report-form { border: 1px solid var(--line); border-radius: var(--radius-sm); padding: 16px; margin: 14px 0; display: flex; flex-direction: column; gap: 10px; }
+.report-form[hidden] { display: none; }
+.report-reasons { display: flex; flex-wrap: wrap; gap: 8px 16px; }
+.report-reasons label { display: flex; align-items: center; gap: 6px; font-weight: 600; cursor: pointer; }
+.report-reasons input { width: auto; }
+.report-admin { margin: 14px 0; }
+.report-admin ul { list-style: none; padding: 0; margin: 10px 0 14px; display: flex; flex-direction: column; gap: 8px; }
+.report-admin li { padding-bottom: 8px; border-bottom: 1px dashed var(--line); }

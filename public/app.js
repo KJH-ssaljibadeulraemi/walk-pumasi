@@ -648,28 +648,55 @@ views.community = async (cat) => {
   if (sc) sc.onclick = () => { sessionStorage.removeItem('postQ'); views.community(cat); };
 };
 
+const REPORT_REASON = { SPAM: '광고·도배', ABUSE: '욕설·비방', PRIVACY: '개인정보 노출', ETC: '기타' };
+const MOD_ACTION = { AUTO_HIDE: '신고가 쌓여 자동으로 숨겨졌어요', HIDE: '관리자가 숨김 처리했어요', RESTORE: '관리자가 검토 후 다시 공개했어요' };
+
+// 숨김 안내(작성자·관리자), 신고 폼(다른 사용자), 신고 내역과 처리 버튼(관리자)
+function moderationBlock(p, me, mine, admin) {
+  const m = p.moderation;
+  const notice = p.isHidden
+    ? `<div class="notice warn" role="note"><b>숨김 처리된 글이에요.</b> 다른 이웃에게는 보이지 않고 댓글·추천·수정도 막혀 있어요.
+        ${m ? `<div class="small">${MOD_ACTION[m.action]}${m.adminName ? ` (${esc(m.adminName)})` : ''} · ${ago(m.createdAt)}${m.note ? ` — ${esc(m.note)}` : ''}</div>` : ''}</div>`
+    : m?.action === 'RESTORE' && (mine || admin) ? `<div class="notice small">${MOD_ACTION.RESTORE} · ${ago(m.createdAt)}</div>` : '';
+  const reportForm = me && !mine && !admin && !p.reportedByMe ? `<form id="rf" class="report-form" hidden>
+      <b>이 글을 신고하는 이유</b>
+      <div class="report-reasons">${Object.entries(REPORT_REASON).map(([k, v], i) => `<label><input type="radio" name="reason" value="${k}" ${i ? '' : 'checked'}> ${v}</label>`).join('')}</div>
+      <textarea name="detail" maxlength="200" rows="2" placeholder="자세한 내용 (기타는 필수, 200자 이하)"></textarea>
+      <p class="muted small">신고가 3건 쌓이면 관리자가 확인하기 전까지 글이 숨겨져요. 한 글에 한 번만 신고할 수 있어요.</p>
+      <div class="row"><button class="btn sm danger">신고하기</button><button type="button" class="btn sm" id="rcancel">취소</button></div></form>` : '';
+  const reports = admin && p.reports?.length ? `<div class="card report-admin"><b>신고 내역 ${p.reports.length}건</b>
+      <ul>${p.reports.map(r => `<li><span class="pill">${REPORT_REASON[r.reason]}</span> ${esc(r.reporterName)} <span class="muted small">${ago(r.createdAt)} · ${{ PENDING: '검토 대기', ACCEPTED: '인정', REJECTED: '기각' }[r.status]}</span>${r.detail ? `<div class="small">${esc(r.detail)}</div>` : ''}</li>`).join('')}</ul>
+      <form id="mf" class="row"><input name="note" maxlength="200" placeholder="처리 메모 (선택)" style="flex:1">
+        ${p.isHidden ? '' : '<button class="btn sm danger" data-act="HIDE">숨기기</button>'}${p.isHidden ? '<button class="btn sm" data-act="RESTORE">다시 공개</button>' : p.reports.some(r => r.status === 'PENDING') ? '<button class="btn sm" data-act="RESTORE">문제없음</button>' : ''}</form></div>` : '';
+  return { notice, reportForm, reports };
+}
+
 views.post = async (id) => {
   const p = await api(`/api/posts/${id}`);
   const me = state.me;
   const mine = me && p.authorId === me.id, admin = me?.role === 'ADMIN';
+  const mod = moderationBlock(p, me, mine, admin);
+  const reportBtn = !me || mine || admin ? '' : p.reportedByMe ? '<span class="btn sm" style="cursor:default" title="이미 신고한 글">신고함</span>'
+    : '<button class="btn sm" id="report" aria-controls="rf" aria-expanded="false">신고</button>';
   const media = p.photoV ? `<img class="post-photo" src="${postPhotoUrl(p)}" alt="">` : p.category === 'ROUTE' ? `<div class="post-art">${routeArt(p.id)}</div>` : '';
   const likeBtn = !me ? `<a class="btn like-btn" href="#/login">♥ 추천 ${p.likeCount}</a>`
-    : mine ? `<span class="btn like-btn" style="cursor:default">♥ 추천 ${p.likeCount}</span>`
+    : mine || p.isHidden ? `<span class="btn like-btn" style="cursor:default">♥ 추천 ${p.likeCount}</span>`
     : `<button class="btn like-btn ${p.likedByMe ? 'on' : ''}" id="like">♥ 추천 ${p.likeCount}</button>`;
   $view.innerHTML = `<div class="narrow"><a href="#/community/${p.category}" class="back">← ${CAT[p.category]}</a>
     <span class="pill pill-yellow">${CAT[p.category]}</span>
-    <h1 style="margin-top:10px">${esc(p.title)}</h1>
+    <h1 style="margin-top:10px">${esc(p.title)}</h1>${mod.notice}
     <div class="row muted small">${initial(p.authorName)}<b style="color:var(--ink)">${esc(p.authorName)}</b> · ${esc(p.sigungu)} ${esc(p.dong)} · ${ago(p.createdAt)}${p.updatedAt !== p.createdAt ? ' (수정됨)' : ''}</div>
     ${media}
     ${p.category === 'ROUTE' ? `<div class="route-stats"><div><span class="muted small">출발 지점</span><b>${esc(p.routePlace)}</b></div>
       <div><span class="muted small">소요 시간</span><b>약 ${p.routeMinutes}분</b></div><div><span class="muted small">난이도</span><b>${badge('lv-' + p.routeLevel, LEVEL[p.routeLevel])}</b></div></div>` : ''}
     <div class="post-body">${esc(p.body)}</div>
     <div class="row between" style="padding-bottom:18px;border-bottom:1px solid var(--line)">${likeBtn}
-      <div class="row">${mine ? `<a class="btn sm" href="#/posts/${p.id}/edit">수정</a>` : ''}${mine || admin ? '<button class="btn sm danger" id="del">삭제</button>' : ''}</div></div>
+      <div class="row">${reportBtn}${mine && !p.isHidden ? `<a class="btn sm" href="#/posts/${p.id}/edit">수정</a>` : ''}${mine || admin ? '<button class="btn sm danger" id="del">삭제</button>' : ''}</div></div>
+    ${mod.reportForm}${mod.reports}
     <h2 style="margin:26px 0 6px">댓글 <span class="count">${p.comments.length}</span></h2>
     <ul class="comments">${p.comments.map(c => `<li>${initial(c.authorName)}<div style="flex:1"><b>${esc(c.authorName)}</b> <span class="muted small">${ago(c.createdAt)}</span>
       <div style="white-space:pre-wrap">${esc(c.body)}</div></div>${me && (c.authorId === me.id || admin) ? `<button class="btn sm" data-cdel="${c.id}">삭제</button>` : ''}</li>`).join('') || '<li class="muted">첫 댓글을 남겨 주세요.</li>'}</ul>
-    ${me ? `<form id="cf" class="row" style="margin-top:14px;flex-wrap:nowrap"><input name="body" maxlength="500" placeholder="댓글을 남겨 주세요" required><button class="btn dark">등록</button></form>`
+    ${p.isHidden ? '' : me ? `<form id="cf" class="row" style="margin-top:14px;flex-wrap:nowrap"><input name="body" maxlength="500" placeholder="댓글을 남겨 주세요" required><button class="btn dark">등록</button></form>`
       : '<p class="muted small"><a href="#/login">로그인</a>하면 댓글을 남길 수 있어요.</p>'}</div>`;
 
   const likeEl = document.getElementById('like');
@@ -678,6 +705,24 @@ views.post = async (id) => {
     p.likedByMe = r.liked; p.likeCount = r.likeCount;
     likeEl.classList.toggle('on', r.liked); likeEl.textContent = `♥ 추천 ${r.likeCount}`;
   });
+  const rBtn = document.getElementById('report'), rf = document.getElementById('rf');
+  if (rBtn && rf) {
+    const show = on => { rf.hidden = !on; rBtn.setAttribute('aria-expanded', on); if (on) rf.querySelector('input').focus(); };
+    rBtn.onclick = () => show(rf.hidden);
+    document.getElementById('rcancel').onclick = () => { show(false); rBtn.focus(); };
+    rf.onsubmit = e => { e.preventDefault(); act(rf.querySelector('.danger'), async () => {
+      const r = await api(`/api/posts/${id}/report`, { method: 'POST', body: { reason: rf.reason.value, detail: rf.detail.value } });
+      if (r.hidden) { toast('신고했어요. 신고가 쌓여 관리자 확인 전까지 글이 숨겨졌어요.'); location.hash = `#/community/${p.category}`; }
+      else { toast('신고했어요. 관리자가 확인할게요.'); await views.post(id); }
+    }); };
+  }
+  const mf = document.getElementById('mf');
+  if (mf) mf.querySelectorAll('[data-act]').forEach(b => b.onclick = e => { e.preventDefault(); act(b, async () => {
+    const hide = b.dataset.act === 'HIDE';
+    if (!confirm(hide ? '신고를 인정하고 이 글을 숨길까요?' : '신고를 기각하고 글을 공개 상태로 둘까요?')) return;
+    await api(`/api/admin/posts/${id}/moderation`, { method: 'POST', body: { action: b.dataset.act, note: mf.note.value } });
+    toast(hide ? '글을 숨겼어요.' : '신고를 기각하고 공개했어요.'); await views.post(id);
+  }); });
   const del = document.getElementById('del');
   if (del) del.onclick = () => act(del, async () => {
     if (!confirm('이 글을 삭제할까요?')) return;
@@ -781,9 +826,9 @@ views.charge = async () => {
 };
 
 views.admin = async () => {
-  const [s, purchases] = await Promise.all([api('/api/admin/summary'), api('/api/admin/purchases')]);
+  const [s, purchases, reports] = await Promise.all([api('/api/admin/summary'), api('/api/admin/purchases'), api('/api/admin/reports')]);
   const c = s.conservation;
-  $view.innerHTML = `<h1>관리자</h1><p class="sub">플랫폼 수수료와 발자국 흐름을 확인합니다.</p>
+  $view.innerHTML = `<h1>관리자</h1><p class="sub">플랫폼 수수료와 발자국 흐름, 게시글 신고를 확인합니다.</p>
     <div class="grid">
       <div class="card"><div class="muted small">플랫폼 수수료 누적</div><div class="stat">${paw(s.feeTotal)}</div></div>
       <div class="card"><div class="muted small">충전 결제 (모의)</div><div class="stat">${n(s.purchaseKrw)}원</div><div class="muted small">${s.purchases}건</div></div>
@@ -794,6 +839,12 @@ views.admin = async () => {
         ${c.ok ? '=' : '≠'} 발행 총량(가입 보너스 + 충전) <b>${n(c.issued)}</b> ${c.ok ? '✅ 일치' : '⚠️ 불일치'}</div>
       <div class="small muted">잔액과 장부 합계가 다른 계정: ${s.ledgerMismatches.length ? s.ledgerMismatches.map(m => esc(m.username)).join(', ') : '없음 ✅'}</div>
     </div>
+    <h2 style="margin:30px 0 12px">신고 검토 <span class="count">${reports.filter(r => r.pending).length}</span></h2>
+    <p class="muted small" style="margin-top:-6px">검토 대기 신고가 있거나 숨김 상태인 글이에요. 글을 열어 신고 내역을 보고 숨기기·다시 공개를 고르세요.</p>
+    <div class="card">${reports.length ? `<table><tr><th>글</th><th>작성자</th><th class="num">대기 / 전체 신고</th><th>상태</th><th>마지막 신고</th></tr>
+      ${reports.map(r => `<tr><td><a href="#/posts/${r.id}">${esc(r.title)}</a> <span class="muted small">${CAT[r.category]}</span></td><td>${esc(r.authorName)}</td>
+        <td class="num"><b>${r.pending}</b> / ${r.total}</td><td>${r.isHidden ? '<span class="pill pill-red">숨김</span>' : '<span class="pill">공개</span>'}</td>
+        <td class="small">${r.lastReportedAt ? ago(r.lastReportedAt) : '-'}</td></tr>`).join('')}</table>` : '<p class="muted">검토할 신고가 없어요. ✅</p>'}</div>
     <h2 style="margin:30px 0 12px">최근 충전</h2><div class="card">${purchases.length ? `<table><tr><th>일시</th><th>회원</th><th class="num">발자국</th><th class="num">금액</th></tr>
       ${purchases.map(p => `<tr><td class="small">${esc(fmt(p.createdAt))}</td><td>${esc(p.name)} <span class="muted small">${esc(p.username)}</span></td><td class="num">${n(p.amount)}</td><td class="num">${n(p.priceKrw)}원</td></tr>`).join('')}</table>` : '<p class="muted">충전 내역이 없어요.</p>'}</div>`;
 };
