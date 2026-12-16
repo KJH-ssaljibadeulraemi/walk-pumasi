@@ -1,0 +1,34 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<title>디자인 시안 비교</title>
+<style>
+  body { margin: 0; padding: 24px; font: 14px/1.6 -apple-system, "Malgun Gothic", sans-serif; background: #f3f3f3; color: #222; }
+  h1 { font-size: 20px; margin: 0 0 4px; } h2 { font-size: 16px; margin: 28px 0 10px; }
+  .grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 14px; }
+  figure { margin: 0; background: #fff; border: 1px solid #ddd; border-radius: 8px; overflow: hidden; }
+  figure img { width: 100%; display: block; border-bottom: 1px solid #eee; }
+  figcaption { padding: 10px 12px; } figcaption b { display: block; font-size: 15px; }
+  p.note { color: #666; margin: 0; }
+</style>
+</head>
+<body>
+<h1>산책 품앗이 디자인 시안 비교</h1>
+<p class="note">같은 화면·같은 데이터에 스타일만 바꿨습니다. 화면 구조와 서버는 그대로입니다. 직접 보려면 서버를 켜고 주소 뒤에 <code>?theme=a</code> / <code>?theme=b</code>를 붙이세요.</p>
+
+<h2>모집 목록 (홈)</h2>
+<div class="grid">
+  <figure><img src="home-current.jpg" alt=""><figcaption><b>지금</b>파스텔 6색, 손글씨 제목, 두꺼운 그림자</figcaption></figure>
+  <figure><img src="home-a.jpg" alt=""><figcaption><b>시안 A · 깔끔한 서비스형</b>회색빛 흰 바탕, 초록 하나, 고딕, 얇은 테두리</figcaption></figure>
+  <figure><img src="home-b.jpg" alt=""><figcaption><b>시안 B · 따뜻한 절충형</b>크림 바탕, 초록+테라코타, 로고만 손글씨</figcaption></figure>
+</div>
+
+<h2>산책 상세 (보호자 화면)</h2>
+<div class="grid">
+  <figure><img src="detail-current.jpg" alt=""><figcaption><b>지금</b></figcaption></figure>
+  <figure><img src="detail-a.jpg" alt=""><figcaption><b>시안 A</b></figcaption></figure>
+  <figure><img src="detail-b.jpg" alt=""><figcaption><b>시안 B</b></figcaption></figure>
+</div>
+</body>
+</html>
