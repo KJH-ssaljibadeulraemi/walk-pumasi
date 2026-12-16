@@ -61,7 +61,7 @@ COMPLETED · CANCELLED · NO_SHOW는 종료 상태로, 이후 변경은 409로 �
 | 서버 | Express 5.3.0, jsonwebtoken 9.0.3 |
 | DB | SQLite (Node 내장 `node:sqlite`, 파일 DB) |
 | 화면 | HTML · CSS · JavaScript (프레임워크 없음, 서버가 정적 파일로 제공), 로고 글꼴 Jua(OFL, `public/fonts`에 포함), 사진이 없을 때는 SVG 일러스트 |
-| 테스트 | Node 내장 `node:test` (75개) |
+| 테스트 | Node 내장 `node:test` (76개) |
 
 ## 폴더 구조
 
