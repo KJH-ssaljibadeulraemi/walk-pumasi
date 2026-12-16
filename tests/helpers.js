@@ -54,7 +54,7 @@ export async function fixture(t) {
     charge: (user, amount, key = randomUUID()) =>
       request('/api/points/charge', { token: tok(user), method: 'POST', body: { amount }, headers: { 'Idempotency-Key': key } }),
     // 테이블 전체 스냅샷: 실패한 요청 전후로 데이터가 그대로인지 비교할 때 사용
-    snapshot: () => Object.fromEntries(['users', 'dogs', 'dog_photos', 'walk_requests', 'walk_request_dogs', 'walk_applications', 'point_ledger', 'purchases', 'request_history', 'posts', 'post_photos', 'post_comments', 'post_likes']
+    snapshot: () => Object.fromEntries(['users', 'dogs', 'dog_photos', 'walk_requests', 'walk_request_dogs', 'walk_applications', 'point_ledger', 'purchases', 'request_history', 'posts', 'post_photos', 'post_comments', 'post_likes', 'post_reports', 'post_moderation']
       .map(tbl => [tbl, db.prepare(`SELECT * FROM ${tbl} ORDER BY rowid`).all()])),
     // 발자국 일관성: 모든 사용자 잔액 = 장부 합계, 전체 총량 보존
     assertConsistent(assert) {

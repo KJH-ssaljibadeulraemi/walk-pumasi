@@ -144,6 +144,8 @@ CREATE TABLE IF NOT EXISTS posts (
   route_minutes INTEGER CHECK(route_minutes IS NULL OR route_minutes BETWEEN 10 AND 240),
   route_level TEXT CHECK(route_level IS NULL OR route_level IN ('EASY','NORMAL','HARD')),
   is_deleted INTEGER NOT NULL DEFAULT 0 CHECK(is_deleted IN (0,1)),
+  -- 신고 누적 또는 관리자 판단으로 숨긴 글: 작성자·관리자만 볼 수 있습니다.
+  is_hidden INTEGER NOT NULL DEFAULT 0 CHECK(is_hidden IN (0,1)),
   created_at TEXT NOT NULL DEFAULT ${NOW},
   updated_at TEXT NOT NULL DEFAULT ${NOW},
   -- 추천 산책로만 출발 지점·소요 시간·난이도를 가집니다.
@@ -175,6 +177,36 @@ CREATE TABLE IF NOT EXISTS post_likes (
   PRIMARY KEY(post_id, user_id)
 );
 
+-- 게시글 신고: 한 사람이 한 글을 한 번만 신고합니다. 관리자 처리 전에는 PENDING.
+--   ACCEPTED = 신고가 받아들여져 글을 숨김, REJECTED = 문제없다고 보고 글을 유지
+CREATE TABLE IF NOT EXISTS post_reports (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  post_id INTEGER NOT NULL REFERENCES posts(id),
+  reporter_id INTEGER NOT NULL REFERENCES users(id),
+  reason TEXT NOT NULL CHECK(reason IN ('SPAM','ABUSE','PRIVACY','ETC')),
+  detail TEXT NOT NULL DEFAULT '',
+  status TEXT NOT NULL DEFAULT 'PENDING' CHECK(status IN ('PENDING','ACCEPTED','REJECTED')),
+  resolved_by INTEGER REFERENCES users(id),
+  resolved_at TEXT,
+  created_at TEXT NOT NULL DEFAULT ${NOW},
+  UNIQUE(post_id, reporter_id),
+  CHECK(reason <> 'ETC' OR length(detail) >= 2),
+  CHECK((status = 'PENDING') = (resolved_at IS NULL))
+);
+
+-- 숨김·복구 기록: 자동 숨김(AUTO_HIDE)은 처리자가 없습니다.
+CREATE TABLE IF NOT EXISTS post_moderation (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  post_id INTEGER NOT NULL REFERENCES posts(id),
+  admin_id INTEGER REFERENCES users(id),
+  action TEXT NOT NULL CHECK(action IN ('AUTO_HIDE','HIDE','RESTORE')),
+  note TEXT NOT NULL DEFAULT '',
+  created_at TEXT NOT NULL DEFAULT ${NOW},
+  CHECK((action = 'AUTO_HIDE') = (admin_id IS NULL))
+);
+
+CREATE INDEX IF NOT EXISTS idx_reports_post ON post_reports(post_id, status);
+CREATE INDEX IF NOT EXISTS idx_moderation_post ON post_moderation(post_id, id);
 CREATE INDEX IF NOT EXISTS idx_posts_category ON posts(category, is_deleted, id);
 CREATE INDEX IF NOT EXISTS idx_posts_region ON posts(sido, sigungu, is_deleted);
 CREATE INDEX IF NOT EXISTS idx_comments_post ON post_comments(post_id, id);
@@ -206,6 +238,9 @@ export function openDb(path = defaultDbPath) {
   // 비상 연락처 추가 전 DB: 데이터를 지우지 않고 열만 추가합니다.
   if (!db.prepare('PRAGMA table_info(users)').all().some(c => c.name === 'phone'))
     db.exec("ALTER TABLE users ADD COLUMN phone TEXT NOT NULL DEFAULT ''");
+  // 게시글 신고 추가 전 DB: 숨김 열만 추가합니다(신고 표는 위 CREATE TABLE IF NOT EXISTS로 생김).
+  if (!db.prepare('PRAGMA table_info(posts)').all().some(c => c.name === 'is_hidden'))
+    db.exec('ALTER TABLE posts ADD COLUMN is_hidden INTEGER NOT NULL DEFAULT 0 CHECK(is_hidden IN (0,1))');
   db.exec('BEGIN');
   try {
     const insertBreed = db.prepare('INSERT OR IGNORE INTO breeds(id,name,size) VALUES (?,?,?)');
