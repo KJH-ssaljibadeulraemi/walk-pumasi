@@ -268,3 +268,12 @@ td a { font-weight: 600; }
 input[aria-invalid="true"] { border-color: var(--red); background: var(--red-soft); }
 .pw-row { display: flex; gap: 8px; align-items: center; }
 .pw-row .btn { flex: none; }
+
+/* ---------- 모집 목록 필터 ---------- */
+.filters { display: flex; flex-wrap: wrap; gap: 10px 18px; align-items: center; margin: -4px 0 18px; }
+.f-group { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+.f-label { font-size: 13px; font-weight: 700; color: var(--muted); margin-right: 2px; }
+.chip { border: 1px solid #e2ded8; background: #fff; border-radius: 999px; padding: 6px 12px; font: inherit; font-size: 13px; font-weight: 600; color: var(--ink-2); cursor: pointer; }
+.chip:hover { border-color: var(--yellow-deep); }
+.chip.on { background: var(--yellow-soft); border-color: var(--yellow-deep); color: var(--yellow-ink); }
+.chip.clear { border-style: dashed; color: var(--muted); }

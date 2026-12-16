@@ -210,13 +210,30 @@ views.home = async () => {
     <div class="quick">${quick.map(([h, i, t]) => `<a href="${h}"><span class="ico">${i}</span>${t}</a>`).join('')}</div>
   </section>`;
 
+  // 목록 필터(화면에서만 거름): 반려견 크기, 산책 시간, 시간대
+  const filt = JSON.parse(sessionStorage.getItem('walkFilter') || '{}');
+  const slotOf = iso => { const h = new Date(iso).getHours(); return h < 12 ? 'am' : h < 18 ? 'pm' : 'eve'; };
+  const FILTERS = {
+    size: ['크기', { SMALL: '소형견', MEDIUM: '중형견', LARGE: '대형견' }, r => r.dogs.map(d => d.size)],
+    dur: ['시간', { 30: '30분', 60: '60분', 90: '90분' }, r => [String(r.durationMin)]],
+    slot: ['시간대', { am: '오전', pm: '오후', eve: '저녁' }, r => [slotOf(r.startAt)]]
+  };
+  const total = list.length;
+  list = list.filter(r => Object.entries(FILTERS).every(([k, [, , get]]) => !filt[k] || get(r).includes(filt[k])));
+  const active = Object.values(filt).some(Boolean);
+  const filterBar = `<div class="filters" role="group" aria-label="모집중인 산책 거르기">${Object.entries(FILTERS).map(([k, [label, opts]]) =>
+    `<div class="f-group"><span class="f-label">${label}</span>${Object.entries(opts).map(([v, t]) =>
+      `<button class="chip ${filt[k] === v ? 'on' : ''}" data-f="${k}" data-v="${v}" aria-pressed="${filt[k] === v}">${t}</button>`).join('')}</div>`).join('')}
+    ${active ? `<button class="chip clear" data-fclear>필터 지우기 (${list.length}/${total})</button>` : ''}</div>`;
+
   const scopes = { dong: `우리 동네`, sigungu: `우리 구`, all: '전체' };
   const seg = me ? `<div class="seg">${Object.entries(scopes).map(([k, v]) => `<button data-scope="${k}" class="${k === scope ? 'on' : ''}">${v}</button>`).join('')}</div>` : '';
   const walks = `<section class="section" id="walks">
     <div class="section-head"><div><h2>모집중인 산책<span class="count">${list.length}</span></h2>
       <p>${me ? `${esc(scope === 'dong' ? me.region.dong : scope === 'sigungu' ? me.region.sigungu : '전국')} 이웃의 부탁이에요. 지원하고 수락되면 발자국을 받아요.` : '로그인하면 우리 동네 부탁만 모아 볼 수 있어요.'}</p></div>${seg}</div>
+    ${total ? filterBar : ''}
     ${list.length ? `<div class="grid">${list.map(walkCard).join('')}</div>`
-      : `<div class="card empty">${scope === 'all' ? '지금 모집중인 산책이 없어요.' : '이 범위에는 모집중인 산책이 없어요. 범위를 넓혀 보세요.'}</div>`}
+      : `<div class="card empty">${active && total ? '조건에 맞는 산책이 없어요. 필터를 바꿔 보세요.' : scope === 'all' ? '지금 모집중인 산책이 없어요.' : '이 범위에는 모집중인 산책이 없어요. 범위를 넓혀 보세요.'}</div>`}
   </section>`;
 
   const routeSec = `<section class="section">
@@ -234,6 +251,13 @@ views.home = async () => {
 
   $view.innerHTML = hero + walks + routeSec + comm;
   $view.querySelectorAll('[data-scope]').forEach(b => b.onclick = () => { sessionStorage.setItem('scope', b.dataset.scope); views.home().then(() => document.getElementById('walks').scrollIntoView()); });
+  const keepWalks = () => views.home().then(() => document.getElementById('walks').scrollIntoView());
+  $view.querySelectorAll('[data-f]').forEach(b => b.onclick = () => {
+    filt[b.dataset.f] = filt[b.dataset.f] === b.dataset.v ? '' : b.dataset.v;
+    sessionStorage.setItem('walkFilter', JSON.stringify(filt)); keepWalks();
+  });
+  const fc = $view.querySelector('[data-fclear]');
+  if (fc) fc.onclick = () => { sessionStorage.removeItem('walkFilter'); keepWalks(); };
   $view.querySelectorAll('a[href="#walks"]').forEach(a => a.onclick = e => { e.preventDefault(); document.getElementById('walks').scrollIntoView({ behavior: 'smooth' }); });
 };
 
