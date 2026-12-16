@@ -295,6 +295,24 @@ views.signup = async () => {
   }); };
 };
 
+// 산책 진행 단계: 부탁 → 매칭 → 산책 → 완료. 취소·노쇼는 도달한 단계 뒤에 끝 표시를 붙입니다.
+function progress(r, started) {
+  const steps = ['부탁 올림', '산책러 매칭', started ? '산책 시간' : '산책 예정', '완료 확인'];
+  // reached: 지금 진행 중인 단계(1부터). 끝난 상태(취소·노쇼)는 지나온 단계까지만 보여줍니다.
+  const reached = { OPEN: 2, MATCHED: 3, COMPLETED: 4, NO_SHOW: 3, CANCELLED: r.walkerName ? 2 : 1 }[r.status];
+  const end = { CANCELLED: '부탁 취소', NO_SHOW: '노쇼 · 환불' }[r.status];
+  const shown = end ? steps.slice(0, reached) : steps;
+  const finished = end || r.status === 'COMPLETED';
+  const hint = {
+    OPEN: '이웃의 지원을 기다리고 있어요.', MATCHED: started ? '산책이 끝나면 보호자가 완료를 확인해요.' : '약속 시간에 만나서 산책해요.',
+    COMPLETED: '산책이 끝나고 발자국이 적립됐어요.', CANCELLED: '부탁이 취소되어 걸어둔 발자국을 돌려받았어요.', NO_SHOW: '산책러가 오지 않아 걸어둔 발자국을 돌려받았어요.'
+  }[r.status];
+  return `<ol class="steps" aria-label="진행 단계">${shown.map((s, i) => {
+    const cls = finished || i < reached - 1 ? 'done' : i === reached - 1 ? 'now' : '';
+    return `<li class="${cls}" ${cls === 'now' ? 'aria-current="step"' : ''}><span class="dot">${cls === 'done' ? '✓' : i + 1}</span>${s}</li>`;
+  }).join('')}${end ? `<li class="end"><span class="dot">!</span>${end}</li>` : ''}</ol><p class="small muted steps-hint">${hint}</p>`;
+}
+
 views.detail = async (id) => {
   const r = await api(`/api/requests/${id}`);
   const nowMs = Date.now();
@@ -330,6 +348,7 @@ views.detail = async (id) => {
 
   $view.innerHTML = `<div class="narrow"><a href="#/" class="back">← 산책 모집</a>
     <div class="row between"><h1>${r.dogs.map(d => esc(d.name)).join(' & ')} 산책 부탁해요</h1>${badge('s-' + r.status, REQ_STATUS[r.status])}</div>
+    ${progress(r, started)}
     <div class="card">
       <div class="detail-head">${avatars(r.dogs, 'lg')}<div>${dogBadges(r.dogs)}</div></div>
       <dl class="info-list">
