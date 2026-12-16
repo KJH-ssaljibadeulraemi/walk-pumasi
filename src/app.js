@@ -215,7 +215,7 @@ export function createApp({ db, secret, now }) {
     res.json(repo.posts({ category, scope, sort, q, ...(req.user?.region || {}), viewerId: req.user?.id || 0, limit: R.POST_LIST_LIMIT }));
   });
   app.get('/api/posts/:id', optionalLogin, (req, res) => {
-    const post = repo.post(positiveId(req.params.id), req.user?.id || 0);
+    const post = service.viewPost(req.user, positiveId(req.params.id));
     if (!post) throw missing('글');
     res.json({ ...post, comments: repo.comments(post.id) });
   });
@@ -237,6 +237,12 @@ export function createApp({ db, secret, now }) {
   });
   app.delete('/api/comments/:id', login, (req, res) => res.json(service.deleteComment(req.user, positiveId(req.params.id))));
   app.post('/api/posts/:id/like', login, (req, res) => { const id = positiveId(req.params.id); body(req, {}); res.json(service.setLike(req.user, id, true)); });
+  // 신고: 사유(광고·욕설·개인정보·기타)와 설명. 3건이 쌓이면 관리자 확인 전까지 자동 숨김.
+  app.post('/api/posts/:id/report', login, (req, res) => {
+    const id = positiveId(req.params.id);
+    const b = body(req, { reason: oneOf('신고 사유', R.REPORT_REASONS), detail: text('신고 내용', 0, R.REPORT_DETAIL_MAX, { optional: true }) });
+    res.status(201).json(service.reportPost(req.user, id, b));
+  });
   app.delete('/api/posts/:id/like', login, (req, res) => res.json(service.setLike(req.user, positiveId(req.params.id), false)));
 
   // ---------- 발자국 충전 (모의 결제) ----------
@@ -250,6 +256,13 @@ export function createApp({ db, secret, now }) {
 
   // ---------- 관리자 ----------
   app.get('/api/admin/summary', login, auth.requireAdmin, (_req, res) => res.json(repo.adminSummary()));
+  // 신고 검토: 대기 신고가 있거나 숨긴 글 목록 → 숨김(신고 인정) 또는 복구(신고 기각)
+  app.get('/api/admin/reports', login, auth.requireAdmin, (_req, res) => res.json(repo.reportQueue()));
+  app.post('/api/admin/posts/:id/moderation', login, auth.requireAdmin, (req, res) => {
+    const id = positiveId(req.params.id);
+    const b = body(req, { action: oneOf('처리', ['HIDE', 'RESTORE']), note: text('처리 메모', 0, R.MODERATION_NOTE_MAX, { optional: true }) });
+    res.json(service.moderatePost(req.user, id, b));
+  });
   app.get('/api/admin/purchases', login, auth.requireAdmin, (_req, res) => res.json(repo.recentPurchases()));
 
   app.use('/api', (_req, _res, next) => next(missing('API')));

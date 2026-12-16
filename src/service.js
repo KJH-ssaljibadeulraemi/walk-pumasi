@@ -85,6 +85,7 @@ export function createService(repo, { now = () => new Date() } = {}) {
         const post = repo.post(postId);
         if (!post) throw missing('글');
         if (post.authorId !== actor.id) throw forbidden('본인이 쓴 글만 수정할 수 있습니다.');
+        if (post.isHidden) throw invalidState('숨김 처리된 글은 수정할 수 없습니다. 관리자 검토 결과를 기다려 주세요.');
         repo.updatePost(postId, fields);
         if (image) repo.setPostPhoto(postId, image.mime, image.bytes);
         else if (input.photo === null) repo.removePostPhoto(postId);
@@ -103,9 +104,64 @@ export function createService(repo, { now = () => new Date() } = {}) {
       });
     },
 
+    // 숨긴 글은 작성자·관리자만 볼 수 있고, 다른 사람에게는 없는 글과 같습니다.
+    viewPost(viewer, postId) {
+      const post = repo.post(postId, viewer?.id || 0);
+      if (!post) return null;
+      const privileged = viewer && (viewer.id === post.authorId || viewer.role === 'ADMIN');
+      if (post.isHidden && !privileged) return null;
+      return {
+        ...post, isHidden: !!post.isHidden,
+        moderation: privileged ? repo.lastModeration(postId) || null : null,
+        reports: viewer?.role === 'ADMIN' ? repo.reportsOf(postId) : undefined,
+        reportedByMe: viewer && !privileged ? !!repo.reportOf(postId, viewer.id) : false
+      };
+    },
+
+    // 신고: 로그인 사용자가 남의 글을 한 번만. 검토 대기 신고가 REPORT_AUTO_HIDE건이 되면 자동 숨김(같은 트랜잭션).
+    reportPost(actor, postId, { reason, detail }) {
+      if (reason === 'ETC' && detail.length < 2) throw bad('기타 사유는 내용을 2자 이상 적어주세요.');
+      return inTransaction(() => {
+        const post = repo.post(postId);
+        if (!post || post.isHidden) throw missing('글');
+        if (post.authorId === actor.id) throw forbidden('본인 글은 신고할 수 없습니다.');
+        if (repo.reportOf(postId, actor.id)) throw conflict('ALREADY_REPORTED', '이미 신고한 글입니다.');
+        repo.insertReport(postId, actor.id, reason, detail);
+        const pending = repo.pendingReportCount(postId);
+        let hidden = false;
+        if (pending >= R.REPORT_AUTO_HIDE) {
+          repo.setPostHidden(postId, true);
+          repo.insertModeration(postId, null, 'AUTO_HIDE', `신고 ${pending}건 누적`);
+          hidden = true;
+        }
+        return { reported: true, hidden };
+      });
+    },
+
+    // 관리자 검토: HIDE = 신고를 받아들여 숨김, RESTORE = 문제없다고 보고 공개 유지(숨겼으면 다시 공개).
+    moderatePost(admin, postId, { action, note }) {
+      return inTransaction(() => {
+        const post = repo.post(postId);
+        if (!post) throw missing('글');
+        const pending = repo.pendingReportCount(postId);
+        if (action === 'HIDE') {
+          if (post.isHidden) throw invalidState('이미 숨김 처리된 글입니다.');
+          repo.setPostHidden(postId, true);
+          repo.resolveReports(postId, 'ACCEPTED', admin.id);
+        } else {
+          if (!post.isHidden && pending === 0) throw invalidState('검토할 신고가 없는 글입니다.');
+          repo.setPostHidden(postId, false);
+          repo.resolveReports(postId, 'REJECTED', admin.id);
+        }
+        repo.insertModeration(postId, admin.id, action, note);
+        return { id: postId, isHidden: action === 'HIDE', resolvedReports: pending };
+      });
+    },
+
     addComment(actor, postId, body) {
       return inTransaction(() => {
-        if (!repo.post(postId)) throw missing('글');
+        const post = repo.post(postId);
+        if (!post || post.isHidden) throw missing('글');
         const id = repo.insertComment(postId, actor.id, body);
         return repo.comments(postId).find(c => c.id === id);
       });
@@ -125,7 +181,7 @@ export function createService(repo, { now = () => new Date() } = {}) {
     setLike(actor, postId, on) {
       return inTransaction(() => {
         const post = repo.post(postId);
-        if (!post) throw missing('글');
+        if (!post || post.isHidden) throw missing('글');
         if (post.authorId === actor.id) throw forbidden('본인 글은 추천할 수 없습니다.');
         if (on) repo.like(postId, actor.id); else repo.unlike(postId, actor.id);
         const st = repo.likeState(postId, actor.id);

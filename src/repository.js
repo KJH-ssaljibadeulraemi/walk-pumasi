@@ -20,7 +20,7 @@ export function createRepository(db) {
   // 첫 번째 ? 는 보는 사람 id (추천 여부 계산용, 비로그인은 0)
   const postSelect = `SELECT p.id, p.author_id AS authorId, u.name AS authorName, p.category, p.title, p.body,
     p.sido, p.sigungu, p.dong, p.route_place AS routePlace, p.route_minutes AS routeMinutes, p.route_level AS routeLevel,
-    p.created_at AS createdAt, p.updated_at AS updatedAt, ph.updated_at AS photoV,
+    p.created_at AS createdAt, p.updated_at AS updatedAt, ph.updated_at AS photoV, p.is_hidden AS isHidden,
     (SELECT COUNT(*) FROM post_likes l WHERE l.post_id=p.id) AS likeCount,
     (SELECT COUNT(*) FROM post_comments c WHERE c.post_id=p.id AND c.is_deleted=0) AS commentCount,
     EXISTS(SELECT 1 FROM post_likes l WHERE l.post_id=p.id AND l.user_id=?) AS likedByMe
@@ -196,7 +196,7 @@ export function createRepository(db) {
     // ---------- 커뮤니티 ----------
     // viewerId가 있으면 그 사람이 추천했는지(likedByMe)도 함께 돌려줍니다.
     posts({ category, scope = 'all', sido, sigungu, sort = 'new', q = '', viewerId = 0, limit = 60 } = {}) {
-      let where = 'p.is_deleted=0'; const args = [viewerId];
+      let where = 'p.is_deleted=0 AND p.is_hidden=0'; const args = [viewerId];   // 숨긴 글은 목록·검색에서 빠집니다.
       if (category) { where += ' AND p.category=?'; args.push(category); }
       if (q) {
         // 검색어 안의 %, _ 는 와일드카드가 아니라 글자 그대로 찾습니다.
@@ -227,7 +227,7 @@ export function createRepository(db) {
     removePostPhoto(postId) { db.prepare('DELETE FROM post_photos WHERE post_id=?').run(postId); },
     postPhoto(postId) {
       return db.prepare(`SELECT ph.mime, ph.data FROM post_photos ph JOIN posts p ON p.id=ph.post_id
-        WHERE ph.post_id=? AND p.is_deleted=0`).get(postId);
+        WHERE ph.post_id=? AND p.is_deleted=0 AND p.is_hidden=0`).get(postId);
     },
     comments(postId) {
       return db.prepare(`SELECT c.id, c.post_id AS postId, c.author_id AS authorId, u.name AS authorName, c.body, c.created_at AS createdAt
@@ -248,6 +248,41 @@ export function createRepository(db) {
     likeState(postId, userId) {
       return db.prepare(`SELECT (SELECT COUNT(*) FROM post_likes WHERE post_id=?) AS likeCount,
         EXISTS(SELECT 1 FROM post_likes WHERE post_id=? AND user_id=?) AS liked`).get(postId, postId, userId);
+    },
+
+    // ---------- 게시글 신고·숨김 ----------
+    reportOf(postId, userId) { return db.prepare('SELECT id, status FROM post_reports WHERE post_id=? AND reporter_id=?').get(postId, userId); },
+    insertReport(postId, userId, reason, detail) {
+      const r = db.prepare('INSERT INTO post_reports(post_id,reporter_id,reason,detail) VALUES (?,?,?,?)').run(postId, userId, reason, detail);
+      return Number(r.lastInsertRowid);
+    },
+    pendingReportCount(postId) { return db.prepare("SELECT COUNT(*) AS n FROM post_reports WHERE post_id=? AND status='PENDING'").get(postId).n; },
+    // 검토 대기 신고를 한꺼번에 처리합니다. 바뀐 건수를 돌려줍니다.
+    resolveReports(postId, status, adminId) {
+      return Number(db.prepare(`UPDATE post_reports SET status=?, resolved_by=?, resolved_at=${NOW} WHERE post_id=? AND status='PENDING'`)
+        .run(status, adminId, postId).changes);
+    },
+    setPostHidden(postId, hidden) { db.prepare(`UPDATE posts SET is_hidden=? WHERE id=?`).run(hidden ? 1 : 0, postId); },
+    insertModeration(postId, adminId, action, note = '') {
+      db.prepare('INSERT INTO post_moderation(post_id,admin_id,action,note) VALUES (?,?,?,?)').run(postId, adminId, action, note);
+    },
+    lastModeration(postId) {
+      return db.prepare(`SELECT m.action, m.note, m.created_at AS createdAt, u.name AS adminName FROM post_moderation m
+        LEFT JOIN users u ON u.id=m.admin_id WHERE m.post_id=? ORDER BY m.id DESC LIMIT 1`).get(postId);
+    },
+    // 관리자 검토 목록: 검토 대기 신고가 있거나 숨김 상태인 글
+    reportQueue() {
+      return db.prepare(`SELECT p.id, p.title, p.category, p.is_hidden AS isHidden, u.name AS authorName, p.created_at AS createdAt,
+          (SELECT COUNT(*) FROM post_reports r WHERE r.post_id=p.id AND r.status='PENDING') AS pending,
+          (SELECT COUNT(*) FROM post_reports r WHERE r.post_id=p.id) AS total,
+          (SELECT MAX(r.created_at) FROM post_reports r WHERE r.post_id=p.id) AS lastReportedAt
+        FROM posts p JOIN users u ON u.id=p.author_id
+        WHERE p.is_deleted=0 AND (p.is_hidden=1 OR EXISTS(SELECT 1 FROM post_reports r WHERE r.post_id=p.id AND r.status='PENDING'))
+        ORDER BY pending DESC, lastReportedAt DESC`).all();
+    },
+    reportsOf(postId) {
+      return db.prepare(`SELECT r.id, r.reason, r.detail, r.status, r.created_at AS createdAt, u.name AS reporterName
+        FROM post_reports r JOIN users u ON u.id=r.reporter_id WHERE r.post_id=? ORDER BY r.id`).all(postId);
     },
 
     // ---------- 관리자 ----------

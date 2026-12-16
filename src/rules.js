@@ -47,3 +47,9 @@ export const POST_SEARCH_MAX = 30;
 
 // 휴대전화 번호: 010·011·016·017·018·019로 시작하는 10~11자리 (하이픈·공백은 저장 전에 뺍니다)
 export const PHONE_PATTERN = /^01[016789]\d{7,8}$/;
+
+// ---------- 게시글 신고 ----------
+export const REPORT_REASONS = ['SPAM', 'ABUSE', 'PRIVACY', 'ETC'];  // 광고·도배 / 욕설·비방 / 개인정보 노출 / 기타
+export const REPORT_AUTO_HIDE = 3;   // 검토 대기 신고가 이만큼 쌓이면 관리자 확인 전까지 자동으로 숨깁니다.
+export const REPORT_DETAIL_MAX = 200;
+export const MODERATION_NOTE_MAX = 200;
