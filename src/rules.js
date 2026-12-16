@@ -1,0 +1,48 @@
+// 업무 규칙 상수: 숫자를 바꿀 때는 이 파일만 수정합니다.
+// 1 발자국(P) = 10원. 원화 환산은 충전 화면에서만 보여줍니다.
+
+export const SIZES = ['SMALL', 'MEDIUM', 'LARGE'];
+export const SIZE_LABEL = { SMALL: '소형견', MEDIUM: '중형견', LARGE: '대형견' };
+
+// 30분 기준 보호자 차감 발자국
+export const COST_PER_30MIN = { SMALL: 1000, MEDIUM: 1500, LARGE: 2000 };
+
+// 플랫폼 수수료 20% → 산책러 적립 80%
+export const FEE_PERCENT = 20;
+
+export const DURATIONS = [30, 60, 90];
+export const MAX_DOGS_PER_WALK = 3;
+export const MAX_LARGE_DOGS_PER_WALK = 2;
+
+export const SIGNUP_BONUS = 3000;
+
+export const PHOTO_MAX_BYTES = 300 * 1024; // 브라우저에서 512px로 줄여 보내므로 보통 30~80KB
+
+export const CHARGE_MIN = 100;
+export const CHARGE_STEP = 100;
+export const CHARGE_MAX_PER_ONCE = 10000;
+export const BALANCE_LIMIT = 50000;
+export const WON_PER_POINT = 10;
+
+export const CANCEL_DEADLINE_MS = 2 * 60 * 60 * 1000; // 매칭 후 취소는 시작 2시간 전까지
+export const MAX_DAYS_AHEAD = 14;                      // 요청은 14일 이내 일정만
+export const NO_SHOW_WINDOW_MS = 24 * 60 * 60 * 1000;  // 노쇼 신고는 시작 시간부터 산책 종료 후 24시간까지
+
+// 요청 금액 계산: 반려견별 크기 금액 합 × (시간 ÷ 30분)
+export function priceWalk(sizes, durationMin) {
+  const units = durationMin / 30;
+  const perDog = sizes.map(s => COST_PER_30MIN[s] * units);
+  const cost = perDog.reduce((a, b) => a + b, 0);
+  const fee = cost * FEE_PERCENT / 100;
+  return { perDog, cost, fee, reward: cost - fee };
+}
+
+// ---------- 커뮤니티 ----------
+export const POST_CATEGORIES = ['ROUTE', 'BOAST', 'FREE'];          // 추천 산책로 · 우리 강아지 자랑 · 자유·질문
+export const ROUTE_LEVELS = ['EASY', 'NORMAL', 'HARD'];              // 쉬움 · 보통 · 힘듦
+export const ROUTE_MINUTES_MIN = 10;
+export const ROUTE_MINUTES_MAX = 240;
+export const POST_LIST_LIMIT = 60;
+
+// 휴대전화 번호: 010·011·016·017·018·019로 시작하는 10~11자리 (하이픈·공백은 저장 전에 뺍니다)
+export const PHONE_PATTERN = /^01[016789]\d{7,8}$/;
