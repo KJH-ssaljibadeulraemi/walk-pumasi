@@ -259,3 +259,12 @@ td a { font-weight: 600; }
 @media (prefers-reduced-motion: reduce) { .sk { animation: none; } }
 .err-view { text-align: center; padding: 30px 0 10px; }
 .err-art { width: 150px; margin: 0 auto 6px; }
+
+/* ---------- 입력 중 안내 ---------- */
+.field-msg { font-size: 13px; font-weight: 600; margin-top: 6px; min-height: 0; }
+.field-msg.ok { color: var(--green); }
+.field-msg.ok::before { content: "✓ "; }
+.field-msg.bad { color: var(--red); }
+input[aria-invalid="true"] { border-color: var(--red); background: var(--red-soft); }
+.pw-row { display: flex; gap: 8px; align-items: center; }
+.pw-row .btn { flex: none; }

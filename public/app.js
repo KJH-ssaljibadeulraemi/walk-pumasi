@@ -278,15 +278,44 @@ const phoneField = (value = '') => `<label>비상 연락처 <span class="muted s
 views.signup = async () => {
   $view.innerHTML = `<div class="narrow" style="max-width:520px"><h1>회원가입</h1><p class="sub">가입하면 <b>${paw(state.config.signupBonus)}</b>을 바로 적립해 드려요.</p>
     <form class="card" id="f">
-    <label style="margin-top:0">아이디 <span class="muted small">(영문 소문자·숫자·_ 4~20자)</span><input name="username" autocomplete="username" required></label>
-    <label>닉네임<input name="name" maxlength="20" required></label>
-    <label>비밀번호 <span class="muted small">(8자 이상)</span><input name="password" type="password" autocomplete="new-password" required></label>
+    <label style="margin-top:0">아이디 <span class="muted small">(영문 소문자·숫자·_ 4~20자)</span><input name="username" autocomplete="username" maxlength="20" required aria-describedby="m-username"></label>
+    <div class="field-msg" id="m-username" aria-live="polite"></div>
+    <label>닉네임<input name="name" maxlength="20" required aria-describedby="m-name"></label>
+    <div class="field-msg" id="m-name" aria-live="polite"></div>
+    <label>비밀번호 <span class="muted small">(8자 이상)</span></label>
+    <div class="pw-row"><input name="password" type="password" autocomplete="new-password" maxlength="72" required aria-describedby="m-password">
+      <button type="button" class="btn sm" id="pwToggle" aria-pressed="false">보기</button></div>
+    <div class="field-msg" id="m-password" aria-live="polite"></div>
     ${phoneField()}
+    <div class="field-msg" id="m-phone" aria-live="polite"></div>
     ${regionFields()}
     <p class="error" id="err"></p>
     <button class="btn primary block">가입하기</button></form></div>`;
   const f = document.getElementById('f');
   bindRegion(f);
+  // 입력하는 동안 형식을 미리 알려 줍니다. 최종 검사는 서버가 다시 합니다.
+  const checks = {
+    username: v => !v ? '' : !/^[a-z0-9_]+$/.test(v) ? ['영문 소문자, 숫자, _만 쓸 수 있어요.', 'bad'] : v.length < 4 ? [`${4 - v.length}자 더 입력해 주세요.`, 'bad'] : ['좋아요!', 'ok'],
+    name: v => !v.trim() ? '' : ['좋아요!', 'ok'],
+    password: v => !v ? '' : v.length < 8 ? [`${8 - v.length}자 더 입력해 주세요. (${v.length}/8)`, 'bad'] : ['사용할 수 있는 길이예요.', 'ok'],
+    phone: v => { const d = v.replace(/[-\s]/g, ''); return !d ? '' : /^01[016789]\d{7,8}$/.test(d) ? ['좋아요!', 'ok'] : !/^\d*$/.test(d) ? ['숫자만 입력해 주세요.', 'bad'] : ['010으로 시작하는 휴대전화 번호를 입력해 주세요.', 'bad']; }
+  };
+  const show = (k, final = false) => {
+    const el = document.getElementById('m-' + k), r = checks[k](f[k].value);
+    const [msg, cls] = r || ['', ''];
+    // 입력 중에는 "좋아요"와 형식 오류만, 칸을 벗어날 때는 "더 입력" 안내까지 보여 줍니다.
+    el.textContent = cls === 'bad' && !final && /더 입력/.test(msg) ? '' : msg;
+    el.className = 'field-msg ' + (el.textContent ? cls : '');
+    f[k].setAttribute('aria-invalid', cls === 'bad' && el.textContent ? 'true' : 'false');
+  };
+  Object.keys(checks).forEach(k => { f[k].addEventListener('input', () => show(k)); f[k].addEventListener('blur', () => show(k, true)); });
+  // 전화번호는 입력하는 대로 010-1234-5678 모양으로 맞춰 줍니다.
+  f.phone.addEventListener('input', () => {
+    const d = f.phone.value.replace(/\D/g, '').slice(0, 11);
+    f.phone.value = d.length < 4 ? d : d.length < 8 ? `${d.slice(0, 3)}-${d.slice(3)}` : d.length < 11 ? `${d.slice(0, 3)}-${d.slice(3, 6)}-${d.slice(6)}` : `${d.slice(0, 3)}-${d.slice(3, 7)}-${d.slice(7)}`;
+  });
+  const pwt = document.getElementById('pwToggle');
+  pwt.onclick = () => { const on = f.password.type === 'password'; f.password.type = on ? 'text' : 'password'; pwt.textContent = on ? '숨기기' : '보기'; pwt.setAttribute('aria-pressed', String(on)); };
   f.onsubmit = e => { e.preventDefault(); act(f.querySelector('button.primary'), async () => {
     try {
       const r = await api('/api/auth/signup', { method: 'POST', body: { username: f.username.value.trim(), name: f.name.value.trim(), password: f.password.value, phone: f.phone.value, ...readRegion(f) } });
