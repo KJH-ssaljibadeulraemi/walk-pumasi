@@ -195,9 +195,15 @@ export function createRepository(db) {
 
     // ---------- 커뮤니티 ----------
     // viewerId가 있으면 그 사람이 추천했는지(likedByMe)도 함께 돌려줍니다.
-    posts({ category, scope = 'all', sido, sigungu, sort = 'new', viewerId = 0, limit = 60 } = {}) {
+    posts({ category, scope = 'all', sido, sigungu, sort = 'new', q = '', viewerId = 0, limit = 60 } = {}) {
       let where = 'p.is_deleted=0'; const args = [viewerId];
       if (category) { where += ' AND p.category=?'; args.push(category); }
+      if (q) {
+        // 검색어 안의 %, _ 는 와일드카드가 아니라 글자 그대로 찾습니다.
+        const like = '%' + q.replace(/[\\%_]/g, c => '\\' + c) + '%';
+        where += " AND (p.title LIKE ? ESCAPE '\\' OR p.body LIKE ? ESCAPE '\\' OR COALESCE(p.route_place,'') LIKE ? ESCAPE '\\')";
+        args.push(like, like, like);
+      }
       if (scope === 'sigungu') { where += ' AND p.sido=? AND p.sigungu=?'; args.push(sido, sigungu); }
       const order = sort === 'likes' ? 'likeCount DESC, p.id DESC' : 'p.id DESC';
       args.push(limit);

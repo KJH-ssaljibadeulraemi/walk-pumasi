@@ -604,7 +604,8 @@ views.community = async (cat) => {
   const me = state.me;
   const scope = me ? (sessionStorage.getItem('postScope') || 'all') : 'all';
   const sort = sessionStorage.getItem('postSort') || (cat === 'ROUTE' ? 'likes' : 'new');
-  const q = new URLSearchParams({ ...(cat ? { category: cat } : {}), scope, sort });
+  const search = sessionStorage.getItem('postQ') || '';
+  const q = new URLSearchParams({ ...(cat ? { category: cat } : {}), scope, sort, ...(search ? { q: search } : {}) });
   const list = await api(`/api/posts?${q}`);
   const isRoute = cat === 'ROUTE';
   const title = isRoute ? (scope === 'sigungu' ? `${esc(me.region.sigungu)} 추천 산책로` : '추천 산책로') : cat ? CAT[cat] : '커뮤니티';
@@ -614,14 +615,19 @@ views.community = async (cat) => {
     .map(([k, v]) => `<a href="#/community${k ? '/' + k : ''}" class="${(cat || '') === k ? 'on' : ''}">${v}</a>`).join('')}</div>`;
   const tools = `<div class="toolbar"><div class="row">
       ${me ? `<div class="seg">${[['all', '전국'], ['sigungu', `우리 구 (${esc(me.region.sigungu)})`]].map(([k, v]) => `<button data-pscope="${k}" class="${k === scope ? 'on' : ''}">${v}</button>`).join('')}</div>` : ''}
+      <form class="search" id="sf" role="search"><input name="q" type="search" maxlength="30" placeholder="제목·내용·장소 검색" value="${esc(search)}" aria-label="커뮤니티 글 검색"><button class="btn sm dark">검색</button></form>
       <div class="seg">${[['new', '최신순'], ['likes', '추천순']].map(([k, v]) => `<button data-sort="${k}" class="${k === sort ? 'on' : ''}">${v}</button>`).join('')}</div></div>
     <a class="btn primary" href="${me ? `#/write${cat ? '/' + cat : ''}` : '#/login'}">${isRoute ? '산책로 추천하기' : '글쓰기'}</a></div>`;
   $view.innerHTML = `<div class="section-head" style="margin-bottom:18px"><div><h1>${title}</h1><p>${desc}</p></div></div>${tabs}${tools}
+    ${search ? `<p class="search-note">'<b>${esc(search)}</b>' 검색 결과 ${list.length}건 <button class="btn sm" id="sclear">검색 지우기</button></p>` : ''}
     ${list.length ? (isRoute ? `<div class="grid">${list.map((p, i) => postCard(p, { rank: sort === 'likes' && i < 3 ? i + 1 : 0 })).join('')}</div>`
       : `<div class="masonry">${list.map(p => postCard(p)).join('')}</div>`)
-      : `<div class="card empty">${scope === 'sigungu' ? '우리 구에는 아직 글이 없어요. 전국으로 넓혀 보세요.' : '아직 글이 없어요. 첫 글을 남겨 주세요!'}</div>`}`;
+      : `<div class="card empty">${search ? '검색 결과가 없어요. 다른 낱말로 찾아보세요.' : scope === 'sigungu' ? '우리 구에는 아직 글이 없어요. 전국으로 넓혀 보세요.' : '아직 글이 없어요. 첫 글을 남겨 주세요!'}</div>`}`;
   $view.querySelectorAll('[data-pscope]').forEach(b => b.onclick = () => { sessionStorage.setItem('postScope', b.dataset.pscope); views.community(cat); });
   $view.querySelectorAll('[data-sort]').forEach(b => b.onclick = () => { sessionStorage.setItem('postSort', b.dataset.sort); views.community(cat); });
+  document.getElementById('sf').onsubmit = e => { e.preventDefault(); sessionStorage.setItem('postQ', e.target.q.value.trim()); views.community(cat); };
+  const sc = document.getElementById('sclear');
+  if (sc) sc.onclick = () => { sessionStorage.removeItem('postQ'); views.community(cat); };
 };
 
 views.post = async (id) => {

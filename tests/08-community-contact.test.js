@@ -176,3 +176,22 @@ test('P06 사진과 함께 글 작성, 사진 저장이 실패하면 글도 저�
   assert.equal((await post(f, 'owner', { category: 'BOAST', title: '저장 실패', body: '...', photo: png })).status, 500);
   assert.deepEqual(f.snapshot(), before, '글도 사진도 저장되지 않음');
 });
+
+test('P07 검색: 제목·내용·출발 지점에서 찾고, 분류와 함께 쓸 수 있으며, %·_는 글자 그대로, 너무 긴 검색어는 400', async t => {
+  const f = await basicSetup(t);
+  await post(f, 'owner', ROUTE);                                                                  // 출발 지점에 '망원한강공원'
+  await post(f, 'owner', { category: 'FREE', title: '하네스 추천해 주세요', body: '가슴줄이 좋을까요?' });
+  await post(f, 'walker1', { category: 'BOAST', title: '오늘 100% 신났어요', body: '공원에서 뛰어놀았어요.' });
+  const find = async (q, extra = '') => (await f.request(`/api/posts?q=${encodeURIComponent(q)}${extra}`)).data.map(p => p.title);
+
+  assert.deepEqual(await find('하네스'), ['하네스 추천해 주세요']);                               // 제목
+  assert.deepEqual(await find('가슴줄'), ['하네스 추천해 주세요']);                               // 내용
+  assert.deepEqual(await find('망원한강공원 2번'), ['망원한강공원 한 바퀴']);                     // 출발 지점
+  assert.deepEqual(await find('공원', '&category=BOAST'), ['오늘 100% 신났어요']);                // 분류와 함께
+  assert.deepEqual(await find('100%'), ['오늘 100% 신났어요']);
+  assert.deepEqual(await find('%'), ['오늘 100% 신났어요'], '%는 모든 글이 아니라 % 글자만 찾는다');
+  assert.deepEqual(await find('_'), []);
+  assert.equal((await find('   ')).length, 3, '공백만 있으면 검색하지 않음');
+  const long = await f.request(`/api/posts?q=${'가'.repeat(31)}`);
+  assert.equal(long.status, 400);
+});

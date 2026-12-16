@@ -194,7 +194,7 @@ docker exec -e DEMO_PASSWORD='...' walk-pumasi node --no-warnings scripts/seed.j
 | POST | `/api/requests/:id/complete` | 보호자 | 완료 (적립·수수료) |
 | POST | `/api/requests/:id/walker-cancel` | 매칭된 산책러 | 매칭 취소 → 다시 모집 (시작 2시간 전까지) |
 | POST | `/api/requests/:id/no-show` | 보호자 | 노쇼 신고 → 전액 환불 (시작 후 ~ 종료 후 24시간) |
-| GET | `/api/posts?category=ROUTE\|BOAST\|FREE&scope=all\|sigungu&sort=new\|likes` | 공개(우리 구는 로그인) | 커뮤니티 글 목록 |
+| GET | `/api/posts?category=ROUTE\|BOAST\|FREE&scope=all\|sigungu&sort=new\|likes&q=검색어` | 공개(우리 구는 로그인) | 커뮤니티 글 목록 (q: 제목·내용·출발 지점 검색, 30자 이하) |
 | GET | `/api/posts/:id`, `/api/posts/:id/photo` | 공개 | 글 상세(댓글 포함) / 사진 |
 | POST | `/api/posts` | 로그인 | 글쓰기 (추천 산책로는 출발 지점·소요 시간·난이도 필수) |
 | PUT / DELETE | `/api/posts/:id` | 작성자 (삭제는 관리자도) | 글 수정 / 삭제 |

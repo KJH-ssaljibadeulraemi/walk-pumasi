@@ -277,3 +277,9 @@ input[aria-invalid="true"] { border-color: var(--red); background: var(--red-sof
 .chip:hover { border-color: var(--yellow-deep); }
 .chip.on { background: var(--yellow-soft); border-color: var(--yellow-deep); color: var(--yellow-ink); }
 .chip.clear { border-style: dashed; color: var(--muted); }
+
+/* ---------- 커뮤니티 검색 ---------- */
+.search { display: flex; gap: 6px; align-items: center; }
+.search input { width: 200px; padding: 8px 12px; border-radius: 999px; }
+.search-note { margin: -4px 0 16px; color: var(--ink-2); display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+@media (max-width: 560px) { .search, .search input { width: 100%; } }

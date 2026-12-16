@@ -43,6 +43,7 @@ export const ROUTE_LEVELS = ['EASY', 'NORMAL', 'HARD'];              // 쉬움 �
 export const ROUTE_MINUTES_MIN = 10;
 export const ROUTE_MINUTES_MAX = 240;
 export const POST_LIST_LIMIT = 60;
+export const POST_SEARCH_MAX = 30;
 
 // 휴대전화 번호: 010·011·016·017·018·019로 시작하는 10~11자리 (하이픈·공백은 저장 전에 뺍니다)
 export const PHONE_PATTERN = /^01[016789]\d{7,8}$/;

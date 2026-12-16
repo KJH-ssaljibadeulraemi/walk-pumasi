@@ -206,11 +206,13 @@ export function createApp({ db, secret, now }) {
   // ---------- 커뮤니티 (읽기는 누구나, 쓰기는 로그인) ----------
   app.get('/api/posts', optionalLogin, (req, res) => {
     const { category, scope = 'all', sort = 'new' } = req.query;
+    const q = typeof req.query.q === 'string' ? req.query.q.trim() : '';
+    if (q.length > R.POST_SEARCH_MAX) throw bad(`검색어는 ${R.POST_SEARCH_MAX}자 이하로 입력해주세요.`);
     if (category !== undefined && !R.POST_CATEGORIES.includes(category)) throw bad('category 값이 올바르지 않습니다.');
     if (!['all', 'sigungu'].includes(scope)) throw bad('scope는 all, sigungu 중 하나입니다.');
     if (!['new', 'likes'].includes(sort)) throw bad('sort는 new, likes 중 하나입니다.');
     if (scope === 'sigungu' && !req.user) throw new AppError(401, 'TOKEN_REQUIRED', '내 동네 보기는 로그인이 필요합니다.');
-    res.json(repo.posts({ category, scope, sort, ...(req.user?.region || {}), viewerId: req.user?.id || 0, limit: R.POST_LIST_LIMIT }));
+    res.json(repo.posts({ category, scope, sort, q, ...(req.user?.region || {}), viewerId: req.user?.id || 0, limit: R.POST_LIST_LIMIT }));
   });
   app.get('/api/posts/:id', optionalLogin, (req, res) => {
     const post = repo.post(positiveId(req.params.id), req.user?.id || 0);
