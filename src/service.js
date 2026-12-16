@@ -1,7 +1,7 @@
 // 업무 규칙과 트랜잭션 경계를 담당합니다.
 // 모든 변경은 inTransaction() 안에서 "최신 상태 조회 → 권한 → 상태·조건 → 저장 → 장부·이력" 순서로 처리합니다.
 // 도중에 규칙 위반(AppError)이나 저장 오류가 나면 ROLLBACK 되어 일부만 저장되는 일이 없습니다.
-import { AppError, bad, missing, forbidden, conflict, invalidState } from './errors.js';
+import { AppError, bad, missing, forbidden, conflict, invalidState, josa } from './errors.js';
 import { hashPassword, publicUser } from './auth.js';
 import * as R from './rules.js';
 import { isValidRegion } from './regions.js';
@@ -199,7 +199,7 @@ export function createService(repo, { now = () => new Date() } = {}) {
         const clash = repo.dogTimeConflicts(dogIds, startIso, endIso);
         if (clash.length) {
           const names = [...new Set(clash.map(c => dogs.find(d => d.id === c.dogId).name))].join(', ');
-          throw conflict('DOG_TIME_CONFLICT', `${names}은(는) 같은 시간대에 이미 진행 중인 산책 요청이 있습니다.`);
+          throw conflict('DOG_TIME_CONFLICT', `${josa(names, '은는')} 같은 시간대에 이미 진행 중인 산책 요청이 있습니다.`);
         }
         // 금액은 서버가 반려견 크기로 직접 계산합니다. 클라이언트가 보낸 금액은 받지 않습니다.
         const price = R.priceWalk(dogs.map(d => d.size), durationMin);

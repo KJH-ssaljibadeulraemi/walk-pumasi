@@ -3,7 +3,7 @@ import { fileURLToPath } from 'node:url';
 import { createAuth, publicUser } from './auth.js';
 import { createRepository } from './repository.js';
 import { createService } from './service.js';
-import { AppError, bad, missing, forbidden } from './errors.js';
+import { AppError, bad, missing, forbidden, josa } from './errors.js';
 import * as R from './rules.js';
 import { REGIONS, DONG_PATTERN } from './regions.js';
 
@@ -24,26 +24,26 @@ function body(req, spec) {
 const text = (label, min, max, { optional = false, pattern } = {}) => (v) => {
   if (v === undefined || v === null || v === '') {
     if (optional) return '';
-    throw bad(`${label}을(를) 입력해주세요.`);
+    throw bad(`${josa(label, '을를')} 입력해주세요.`);
   }
   if (typeof v !== 'string') throw bad(`${label} 형식이 올바르지 않습니다.`);
   const s = v.trim();
-  if (s.length < min || s.length > max) throw bad(`${label}은(는) ${min}~${max}자로 입력해주세요.`);
+  if (s.length < min || s.length > max) throw bad(`${josa(label, '은는')} ${min}~${max}자로 입력해주세요.`);
   if (pattern && !pattern.test(s)) throw bad(`${label} 형식이 올바르지 않습니다.`);
   return s;
 };
 const int = (label, { optional = false } = {}) => (v) => {
-  if (v === undefined || v === null) { if (optional) return null; throw bad(`${label}을(를) 입력해주세요.`); }
-  if (!Number.isSafeInteger(v)) throw bad(`${label}은(는) 정수여야 합니다.`);
+  if (v === undefined || v === null) { if (optional) return null; throw bad(`${josa(label, '을를')} 입력해주세요.`); }
+  if (!Number.isSafeInteger(v)) throw bad(`${josa(label, '은는')} 정수여야 합니다.`);
   return v;
 };
 const oneOf = (label, values, { optional = false } = {}) => (v) => {
-  if (v === undefined || v === null) { if (optional) return null; throw bad(`${label}을(를) 선택해주세요.`); }
+  if (v === undefined || v === null) { if (optional) return null; throw bad(`${josa(label, '을를')} 선택해주세요.`); }
   if (!values.includes(v)) throw bad(`${label} 값이 올바르지 않습니다.`);
   return v;
 };
 const idList = label => (v) => {
-  if (!Array.isArray(v) || v.some(x => !Number.isSafeInteger(x) || x < 1)) throw bad(`${label}을(를) 선택해주세요.`);
+  if (!Array.isArray(v) || v.some(x => !Number.isSafeInteger(x) || x < 1)) throw bad(`${josa(label, '을를')} 선택해주세요.`);
   return v;
 };
 
