@@ -737,18 +737,32 @@ async function route() {
     const m = hash.match(re);
     if (!m) continue;
     if (needLogin && !state.me) { toast('로그인이 필요해요.'); location.hash = '#/login'; return; }
-    $view.innerHTML = '<p class="muted">불러오는 중…</p>';
+    // 응답이 느릴 때만 자리표시를 보여 줍니다(빠르면 깜빡임 없이 바로 화면이 그려짐).
+    const loading = setTimeout(() => { $view.innerHTML = skeleton(); }, 150);
     try { await view(...m.slice(1)); }
-    catch (e) { $view.innerHTML = `<div class="card notice warn">${esc(e.message)}</div><a class="btn" href="#/">홈으로</a>`; }
+    catch (e) { $view.innerHTML = errorView(e); }
+    finally { clearTimeout(loading); }
     window.scrollTo(0, 0);
     return;
   }
-  $view.innerHTML = '<div class="card empty">페이지를 찾을 수 없어요.</div>';
+  $view.innerHTML = errorView({ status: 404, message: '주소를 다시 확인해 주세요.' });
+}
+
+const skeleton = () => `<div class="sk-wrap" aria-busy="true" aria-label="불러오는 중">
+  <div class="sk sk-title"></div><div class="sk sk-line"></div>
+  <div class="grid">${'<div class="card sk-card"><div class="sk sk-media"></div><div class="sk sk-line"></div><div class="sk sk-line short"></div></div>'.repeat(3)}</div></div>`;
+
+function errorView(e) {
+  const title = { 404: '페이지를 찾을 수 없어요', 403: '볼 수 있는 권한이 없어요' }[e.status] || '화면을 불러오지 못했어요';
+  return `<div class="narrow err-view"><div class="err-art">${dogArt(3, { bg: false })}</div>
+    <h1>${title}</h1><p class="sub">${esc(e.message)}</p>
+    <div class="row" style="justify-content:center"><a class="btn primary" href="#/">홈으로</a><button class="btn" data-reload>다시 시도</button></div></div>`;
 }
 
 (async () => {
   [state.config, state.regions] = await Promise.all([api('/api/config'), api('/api/regions')]);
   await refreshMe();
   window.addEventListener('hashchange', route);
+  document.addEventListener('click', e => { if (e.target.closest('[data-reload]')) location.reload(); });
   route();
 })();
