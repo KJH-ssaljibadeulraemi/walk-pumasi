@@ -254,5 +254,5 @@ stateDiagram-v2
 ### 외부 자료
 - Express 5 문서, Node.js `node:sqlite`·`node:test`·`crypto` 문서
 - jsonwebtoken 라이브러리 문서
-- 글꼴: Jua, Gowun Dodum (Google Fonts, SIL Open Font License)
+- 글꼴: Jua (Google Fonts, SIL Open Font License)
 - 【그 밖에 참고한 자료】
