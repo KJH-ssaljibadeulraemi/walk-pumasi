@@ -3,7 +3,7 @@
   "version": "1.0.0",
   "private": true,
   "type": "module",
-  "description": "🐾 발자국 산책 품앗이 — 웹서비스설계 Term Project",
+  "description": "🐾 멍워크 — 이웃끼리 나누는 강아지 산책 품앗이 (웹서비스설계 Term Project)",
   "engines": {
     "node": ">=22.13"
   },

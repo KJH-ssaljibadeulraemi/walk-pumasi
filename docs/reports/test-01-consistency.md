@@ -1,6 +1,6 @@
 # 테스트 리포트 01 — 중복·동시 요청과 처리 도중 오류에서 포인트와 상태가 어긋나지 않는지
 
-- 프로젝트: 산책 품앗이 (웹서비스설계 Term Project)
+- 프로젝트: 멍워크 (처음 이름 산책 품앗이, 웹서비스설계 Term Project)
 - 작성: 김종호 (202118025)
 - 테스트 파일: `tests/04-consistency.test.js` (D01~D07, F01~F05), `tests/08-community-contact.test.js` (P05, P06)
 - 실행: `npm test` 또는 `node --test --test-reporter=spec tests/04-consistency.test.js tests/08-community-contact.test.js`
@@ -11,7 +11,7 @@
 
 ## 1. 테스트 대상
 
-산책 품앗이에서는 돈처럼 쓰는 **발자국 포인트**가 여러 표에 걸쳐 움직인다.
+멍워크에서는 돈처럼 쓰는 **발자국 포인트**가 여러 표에 걸쳐 움직인다.
 예를 들어 산책 완료 한 번에 다음이 함께 바뀐다.
 
 1. 산책 요청 상태 `MATCHED → COMPLETED`

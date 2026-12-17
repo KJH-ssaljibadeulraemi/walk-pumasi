@@ -27,7 +27,7 @@ const host = process.env.HOST || '127.0.0.1';
 
 const db = openDb(process.env.DB_PATH);
 const server = createApp({ db, secret }).listen(port, host, () => {
-  console.log(`🐾 산책 품앗이 실행: http://${host}:${port}`);
+  console.log(`🐾 멍워크 실행: http://${host}:${port}`);
   if (host === '127.0.0.1') console.log('   (외부 접속을 허용하려면 HOST=0.0.0.0 으로 실행하세요)');
 });
 for (const signal of ['SIGINT', 'SIGTERM']) process.on(signal, () => server.close(() => { db.close(); process.exit(0); }));
