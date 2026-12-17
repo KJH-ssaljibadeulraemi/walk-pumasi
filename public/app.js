@@ -143,13 +143,14 @@ function renderNav() {
     $nav.innerHTML = main + '<span class="sep"></span>' + `<a href="#/login" class="quiet">로그인</a><a href="#/signup" class="cta">회원가입</a>`;
     return;
   }
-  $nav.innerHTML = main + link('#/me', '내 활동') + link('#/dogs', '내 반려견')
+  $nav.innerHTML = main + link('#/chats', '채팅<span class="nav-badge" id="chatBadge" hidden></span>', h => h.startsWith('#/chats')) + link('#/me', '내 활동') + link('#/dogs', '내 반려견')
     + (state.me.role === 'ADMIN' ? link('#/admin', '관리자') : '')
     + '<span class="sep"></span>'
     + `<a href="#/charge" class="points-chip" title="발자국 충전">${paw(state.me.points)}</a>`
     + `<button id="logout" class="quiet">로그아웃</button>`
     + `<a href="#/new" class="cta">산책 부탁하기</a>`;
   document.getElementById('logout').onclick = () => { logout(); toast('로그아웃했습니다.'); };
+  updateUnread();
 }
 
 // ---------- 카드 ----------
@@ -394,6 +395,9 @@ views.detail = async (id) => {
   } else if (r.myApplication) {
     actions = `내 지원: ${badge('s-' + r.myApplication.status, APP_STATUS[r.myApplication.status])}`;
   }
+  // 채팅: 산책러(지원자·같은 구 이웃·매칭된 산책러)는 보호자와, 보호자는 지원자 표에서 각 산책러와
+  const canAsk = !v.isOwner && (v.isWalker || r.myApplication || (r.status === 'OPEN' && state.me.region.sido === r.sido && state.me.region.sigungu === r.sigungu));
+  if (canAsk) actions += `<a class="btn" href="${chatHref(r.id, state.me.id)}">💬 ${esc(r.ownerName)}님과 채팅</a>`;
   const c = r.contact;
   const contact = c ? `<div class="contact-box"><div><div class="small" style="opacity:.8">${c.role === 'WALKER' ? '산책러' : '보호자'} 비상 연락처</div>
       <b>${esc(c.name)}</b>${c.phone ? `<a href="tel:${esc(c.phone)}">${esc(fmtPhone(c.phone))}</a>` : ' <span class="small">· 아직 연락처를 등록하지 않았어요</span>'}</div>
@@ -418,8 +422,8 @@ views.detail = async (id) => {
       <tr><th>산책러</th><th>메시지</th><th>상태</th><th></th></tr>
       ${r.applications.map(a => `<tr><td><b>${esc(a.walkerName)}</b></td><td class="muted">${esc(a.message) || '-'}</td>
         <td>${badge('s-' + a.status, APP_STATUS[a.status])}</td>
-        <td class="num">${r.status === 'OPEN' && a.status === 'PENDING' && !started ? `<button class="btn sm primary" data-accept="${a.id}">수락</button>` : ''}</td></tr>`).join('')}
-      </table><p class="small muted" style="margin-bottom:0">한 명을 수락하면 나머지 지원자는 자동으로 탈락 처리돼요.</p></div>` : '<div class="card muted">아직 지원자가 없어요.</div>'}` : ''}
+        <td class="num"><a class="btn sm" href="${chatHref(r.id, a.walkerId)}">채팅</a> ${r.status === 'OPEN' && a.status === 'PENDING' && !started ? `<button class="btn sm primary" data-accept="${a.id}">수락</button>` : ''}</td></tr>`).join('')}
+      </table><p class="small muted" style="margin-bottom:0">한 명을 수락하면 나머지 지원자는 자동으로 탈락 처리돼요. 지원 전에 질문한 이웃과의 대화는 <a href="#/chats">채팅</a>에서 볼 수 있어요.</p></div>` : '<div class="card muted">아직 지원자가 없어요.</div>'}` : ''}
     ${(v.isOwner || v.isWalker) ? '<h2 style="margin:30px 0 12px">진행 이력</h2><div class="card"><ul class="timeline" id="hist"></ul></div>' : ''}</div>`;
 
   const on = (sel, fn) => { const b = document.getElementById(sel); if (b) b.onclick = () => act(b, fn); };
@@ -849,18 +853,101 @@ views.admin = async () => {
       ${purchases.map(p => `<tr><td class="small">${esc(fmt(p.createdAt))}</td><td>${esc(p.name)} <span class="muted small">${esc(p.username)}</span></td><td class="num">${n(p.amount)}</td><td class="num">${n(p.priceKrw)}원</td></tr>`).join('')}</table>` : '<p class="muted">충전 내역이 없어요.</p>'}</div>`;
 };
 
+// ---------- 채팅 ----------
+// 대화방 주소: #/chats/요청번호/산책러번호. 열려 있는 동안 3초마다 새 메시지를 확인합니다(웹소켓 대신 단순 폴링).
+let roomTimer = null;
+const chatHref = (rid, wid) => `#/chats/${rid}/${wid}`;
+const hhmm = iso => new Date(iso).toLocaleTimeString('ko-KR', { hour: '2-digit', minute: '2-digit' });
+const dayLabel = iso => new Date(iso).toLocaleDateString('ko-KR', { month: 'long', day: 'numeric', weekday: 'short' });
+
+views.chats = async () => {
+  const rooms = await api('/api/chats');
+  const me = state.me.id;
+  $view.innerHTML = `<div class="narrow"><h1>채팅</h1><p class="sub">산책 부탁마다 보호자와 산책러가 1:1로 이야기해요. 궁금한 점은 지원하기 전에 물어봐도 좋아요.</p>
+    ${rooms.length ? `<ul class="chat-rooms">${rooms.map(r => {
+      const other = r.ownerId === me ? r.walkerName : r.ownerName;
+      return `<li><a href="${chatHref(r.requestId, r.walkerId)}">${initial(other)}
+        <div class="cr-main"><div class="row between"><b>${esc(other)} <span class="muted small">${r.ownerId === me ? '산책러' : '보호자'} · ${esc(r.dogNames || '')} 산책</span></b>
+          <span class="muted small">${ago(r.lastAt)}</span></div>
+          <div class="row between"><span class="cr-last">${esc(r.lastBody)}</span>${r.unread ? `<span class="nav-badge">${r.unread}</span>` : badge('s-' + r.status, REQ_STATUS[r.status])}</div></div></a></li>`;
+    }).join('')}</ul>`
+      : `<div class="card empty">아직 대화가 없어요. 산책 부탁 화면에서 <b>채팅하기</b>를 눌러 보호자에게 말을 걸어 보세요.</div>`}</div>`;
+};
+
+views.chat = async (rid, wid) => {
+  let room = await api(`/api/requests/${rid}/chats/${wid}`);
+  const meId = state.me.id, here = location.hash;
+  const other = room.role === 'OWNER' ? room.walker.name : room.request.ownerName;
+  const q = room.request;
+  const renderLog = () => {
+    let lastDay = '';
+    return room.messages.map(m => {
+      const day = dayLabel(m.createdAt), mine = m.senderId === meId;
+      const sep = day !== lastDay ? `<li class="chat-day"><span>${day}</span></li>` : '';
+      lastDay = day;
+      return `${sep}<li class="bubble-row ${mine ? 'mine' : ''}"><div class="bubble">${esc(m.body)}</div>
+        <span class="bubble-meta">${mine && m.readAt ? '<span class="read">읽음</span>' : ''}${hhmm(m.createdAt)}</span></li>`;
+    }).join('') || `<li class="chat-empty muted">${room.role === 'WALKER' ? `${esc(other)}님에게 산책에 대해 궁금한 점을 물어보세요.<br>예) 강아지 성격, 리드줄 위치, 만나는 곳` : '아직 대화가 없어요.'}</li>`;
+  };
+  $view.innerHTML = `<div class="narrow chat-page"><a href="#/chats" class="back">← 채팅 목록</a>
+    <h1 class="chat-title">${esc(other)} <span class="muted small">${room.role === 'OWNER' ? '산책러' : '보호자'}</span></h1>
+    <a class="card chat-req" href="#/requests/${q.id}">${avatars(q.dogs, 'sm')}
+      <div><b>${q.dogs.map(d => esc(d.name)).join(' & ')} 산책</b><div class="muted small">${esc(fmt(q.startAt))} · ${q.durationMin}분 · ${esc(q.dong)} ${esc(q.place)}</div></div>
+      ${badge('s-' + q.status, REQ_STATUS[q.status])}</a>
+    <ul class="chat-log" id="log" aria-live="polite" aria-label="대화 내용">${renderLog()}</ul>
+    ${room.canSend ? `<form id="chatForm" class="chat-form"><label class="sr-only" for="chatInput">메시지</label>
+        <textarea id="chatInput" name="body" rows="1" maxlength="500" placeholder="메시지 보내기" required></textarea><button class="btn primary">전송</button></form>
+        <p class="muted small chat-tip">전화번호 같은 개인정보는 매칭된 뒤 상세 화면의 비상 연락처로 확인할 수 있어요.</p>`
+      : `<div class="notice">${esc(room.closedReason)} 지난 대화는 계속 볼 수 있어요.</div>`}</div>`;
+
+  const log = document.getElementById('log');
+  const scrollDown = () => { log.scrollTop = log.scrollHeight; };
+  scrollDown();
+  const sig = () => room.messages.map(m => m.id + (m.readAt ? 'r' : '')).join(',');
+  const refresh = async () => {
+    const before = sig();
+    room = await api(`/api/requests/${rid}/chats/${wid}`);
+    if (location.hash !== here) return;
+    if (sig() !== before) { const atBottom = log.scrollHeight - log.scrollTop - log.clientHeight < 60; log.innerHTML = renderLog(); if (atBottom) scrollDown(); updateUnread(); }
+  };
+  roomTimer = setInterval(() => { if (location.hash === here && !document.hidden) refresh().catch(() => {}); }, 3000);
+  updateUnread();
+
+  const form = document.getElementById('chatForm');
+  if (!form) return;
+  const input = form.body;
+  // Enter = 전송, Shift+Enter = 줄바꿈 (한글 조합 중 Enter는 무시)
+  input.addEventListener('keydown', e => { if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) { e.preventDefault(); form.requestSubmit(); } });
+  input.addEventListener('input', () => { input.style.height = 'auto'; input.style.height = Math.min(input.scrollHeight, 120) + 'px'; });
+  form.onsubmit = e => { e.preventDefault(); if (!input.value.trim()) return; act(form.querySelector('button'), async () => {
+    await api(`/api/requests/${rid}/chats/${wid}`, { method: 'POST', body: { body: input.value } });
+    input.value = ''; input.style.height = 'auto';
+    await refresh(); scrollDown(); input.focus();
+  }); };
+};
+
+// 메뉴의 안 읽은 채팅 수: 로그인한 동안 20초마다 확인
+async function updateUnread() {
+  const el = document.getElementById('chatBadge');
+  if (!el || !state.me) return;
+  try { const { unread } = await api('/api/chats/unread'); el.textContent = unread > 99 ? '99+' : unread; el.hidden = !unread; } catch { /* 다음에 다시 확인 */ }
+}
+setInterval(() => { if (state.me && !document.hidden) updateUnread(); }, 20000);
+
 // ---------- 라우터 ----------
 const routes = [
   [/^#?\/?$/, views.home, false], [/^#\/login$/, views.login, false], [/^#\/signup$/, views.signup, false],
   [/^#\/requests\/(\d+)$/, views.detail, true], [/^#\/new$/, views.newRequest, true], [/^#\/me$/, views.me, true],
   [/^#\/dogs$/, views.dogs, true], [/^#\/charge$/, views.charge, true], [/^#\/admin$/, views.admin, true],
   [/^#\/community(?:\/(ROUTE|BOAST|FREE))?$/, views.community, false], [/^#\/posts\/(\d+)$/, views.post, false],
+  [/^#\/chats$/, views.chats, true], [/^#\/chats\/(\d+)\/(\d+)$/, views.chat, true],
   [/^#\/write(?:\/(ROUTE|BOAST|FREE))?$/, views.write, true], [/^#\/posts\/(\d+)\/edit$/, id => views.write(null, id), true]
 ];
 let moved = false; // 첫 로드에는 초점을 옮기지 않고, 이동할 때만 옮깁니다.
 async function route() {
   const hash = location.hash || '#/';
   if (hash === '#walks' || hash === '#view') return; // 홈 안의 섹션 이동, 본문 건너뛰기
+  clearInterval(roomTimer); // 대화방을 떠나면 새 메시지 확인을 멈춥니다.
   renderNav();
   for (const [re, view, needLogin] of routes) {
     const m = hash.match(re);
