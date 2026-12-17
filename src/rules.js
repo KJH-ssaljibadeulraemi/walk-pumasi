@@ -27,6 +27,15 @@ export const WON_PER_POINT = 10;
 export const CANCEL_DEADLINE_MS = 2 * 60 * 60 * 1000; // 매칭 후 취소는 시작 2시간 전까지
 export const MAX_DAYS_AHEAD = 14;                      // 요청은 14일 이내 일정만
 export const NO_SHOW_WINDOW_MS = 24 * 60 * 60 * 1000;  // 노쇼 신고는 시작 시간부터 산책 종료 후 24시간까지
+export const CANCEL_FREE_MS = 15 * 60 * 1000;          // 매칭 후 15분 안에는 무료 취소(잘못 수락한 경우)
+export const CANCEL_PENALTY_PERCENT = 10;              // 그 뒤 보호자 취소 시 걸어둔 발자국의 10%를 취소 수수료로
+
+// 취소 수수료 나누기: 시간을 비워 둔 산책러 2/3, 플랫폼 1/3 (나누어떨어지지 않으면 산책러 쪽으로)
+export function cancelPenalty(cost) {
+  const penalty = Math.round(cost * CANCEL_PENALTY_PERCENT / 100);
+  const platformShare = Math.floor(penalty / 3);
+  return { penalty, walkerShare: penalty - platformShare, platformShare, refund: cost - penalty };
+}
 
 // 요청 금액 계산: 반려견별 크기 금액 합 × (시간 ÷ 30분)
 export function priceWalk(sizes, durationMin) {

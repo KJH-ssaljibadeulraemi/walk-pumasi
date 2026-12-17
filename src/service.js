@@ -347,7 +347,7 @@ export function createService(repo, { now = () => new Date() } = {}) {
         if (repo.walkerTimeConflict(app.walkerId, r.startAt, r.endAt))
           throw conflict('WALKER_TIME_CONFLICT', `${app.walkerName}님은 같은 시간대에 이미 다른 산책이 매칭되어 있습니다.`);
 
-        repo.setRequestStatus(r.id, 'MATCHED', app.walkerId);
+        repo.setRequestStatus(r.id, 'MATCHED', app.walkerId, nowIso());
         repo.setApplicationStatus(app.id, 'ACCEPTED');
         const rejected = repo.rejectPending(r.id);
         repo.addHistory({ requestId: r.id, actorId: actor.id, action: 'ACCEPT', fromStatus: 'OPEN', toStatus: 'MATCHED',
@@ -356,7 +356,10 @@ export function createService(repo, { now = () => new Date() } = {}) {
       });
     },
 
-    // ===== 취소: 요청 CANCELLED + 예치 발자국 전액 환불(REFUND) + 대기 지원서 탈락 + 이력 =====
+    // ===== 보호자 취소: 요청 CANCELLED + 환불(REFUND) + 대기 지원서 탈락 + 이력 =====
+    // 모집 중이거나 매칭 후 15분 안이면 전액 환불, 그 뒤에는 10% 취소 수수료를 산책러(REWARD) 2/3 · 플랫폼(FEE) 1/3로 나눕니다.
+    cancelQuote: r => cancelQuote(r),
+
     cancel(actor, requestId) {
       return inTransaction(() => {
         const r = repo.request(requestId);
@@ -365,11 +368,16 @@ export function createService(repo, { now = () => new Date() } = {}) {
         if (r.status !== 'OPEN' && r.status !== 'MATCHED') throw invalidState('이미 완료되었거나 취소된 요청입니다.');
         if (r.status === 'MATCHED' && new Date(r.startAt) - now() < R.CANCEL_DEADLINE_MS)
           throw invalidState('매칭된 산책은 시작 2시간 전까지만 취소할 수 있습니다.');
+        const q = cancelQuote(r);
         repo.setRequestStatus(r.id, 'CANCELLED');
         const rejected = repo.rejectPending(r.id);
-        repo.changePoints(actor.id, r.cost, 'REFUND', { requestId: r.id });
+        // 환불 + 산책러 보상 + 플랫폼 몫 = 걸어둔 발자국(cost). 한 트랜잭션이라 중간에 실패하면 모두 취소됩니다.
+        repo.changePoints(actor.id, q.refund, 'REFUND', { requestId: r.id });
+        if (q.walkerShare > 0) repo.changePoints(r.walkerId, q.walkerShare, 'REWARD', { requestId: r.id });
+        if (q.platformShare > 0) repo.changePoints(repo.platformId(), q.platformShare, 'FEE', { requestId: r.id });
         repo.addHistory({ requestId: r.id, actorId: actor.id, action: 'CANCEL', fromStatus: r.status, toStatus: 'CANCELLED',
-          note: `발자국 ${won(r.cost)} 돌려받음${rejected ? `, 대기 지원 ${rejected}건 탈락` : ''}` });
+          note: (q.penalty ? `취소 수수료 ${won(q.penalty)} (${r.walkerName}님 보상 ${won(q.walkerShare)}, 플랫폼 ${won(q.platformShare)}), ` : '')
+            + `발자국 ${won(q.refund)} 돌려받음${rejected ? `, 대기 지원 ${rejected}건 탈락` : ''}` });
         return repo.request(r.id);
       });
     },
@@ -450,6 +458,15 @@ export function createService(repo, { now = () => new Date() } = {}) {
       });
     }
   };
+
+  // 보호자가 지금 취소하면 얼마를 돌려받는지 계산합니다(화면 미리 보기와 실제 취소가 같은 계산을 씀).
+  function cancelQuote(r) {
+    const free = { penalty: 0, walkerShare: 0, platformShare: 0, refund: r.cost, freeUntil: null };
+    if (r.status !== 'MATCHED') return free;
+    const freeUntil = r.matchedAt ? new Date(new Date(r.matchedAt).getTime() + R.CANCEL_FREE_MS) : null;
+    if (freeUntil && now() < freeUntil) return { ...free, freeUntil: freeUntil.toISOString() };
+    return { ...R.cancelPenalty(r.cost), freeUntil: null };
+  }
 
   // 채팅방에 들어갈 수 있는지 확인합니다. 통과하면 요청(r)과 산책러(walker)를 돌려줍니다.
   function chatAccess(actor, requestId, walkerId) {

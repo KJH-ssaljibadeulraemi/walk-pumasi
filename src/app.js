@@ -178,6 +178,8 @@ export function createApp({ db, secret, now }) {
       viewer: { isOwner, isWalker: r.walkerId === req.user.id },
       // 지원자 목록은 보호자만, 산책러는 자기 지원서만 볼 수 있습니다.
       applications: isOwner ? repo.applicationsFor(r.id) : undefined,
+      // 보호자가 지금 취소하면 돌려받는 발자국(15분 무료 취소, 이후 10% 수수료)
+      cancelQuote: isOwner && (r.status === 'OPEN' || r.status === 'MATCHED') ? service.cancelQuote(r) : undefined,
       myApplication: isOwner ? undefined : (repo.applicationByWalker(r.id, req.user.id) || null),
       // 비상 연락처: 매칭된 산책의 보호자 ↔ 산책러에게만 상대 번호 공개
       contact: service.requestContact(req.user, r)

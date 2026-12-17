@@ -6,7 +6,7 @@ const NOW = `strftime('%Y-%m-%dT%H:%M:%fZ','now')`;
 
 export function createRepository(db) {
   const requestSelect = `SELECT r.id, r.owner_id AS ownerId, o.name AS ownerName,
-    r.walker_id AS walkerId, w.name AS walkerName, r.sido, r.sigungu, r.dong, r.start_at AS startAt, r.end_at AS endAt,
+    r.walker_id AS walkerId, w.name AS walkerName, r.matched_at AS matchedAt, r.sido, r.sigungu, r.dong, r.start_at AS startAt, r.end_at AS endAt,
     r.duration_min AS durationMin, r.place, r.memo, r.cost, r.reward, r.fee, r.status,
     r.created_at AS createdAt, r.updated_at AS updatedAt,
     (SELECT COUNT(*) FROM walk_applications a WHERE a.request_id=r.id AND a.status='PENDING') AS pendingCount
@@ -53,7 +53,8 @@ export function createRepository(db) {
     },
     ledger(userId) {
       return db.prepare(`SELECT l.id, l.type, l.amount, l.balance_after AS balanceAfter, l.request_id AS requestId,
-        l.purchase_id AS purchaseId, l.created_at AS createdAt FROM point_ledger l WHERE l.user_id=? ORDER BY l.id DESC`).all(userId);
+        l.purchase_id AS purchaseId, l.created_at AS createdAt, r.status AS requestStatus
+        FROM point_ledger l LEFT JOIN walk_requests r ON r.id=l.request_id WHERE l.user_id=? ORDER BY l.id DESC`).all(userId);
     },
 
     // ---------- 견종 · 반려견 ----------
@@ -138,9 +139,10 @@ export function createRepository(db) {
       db.prepare('INSERT INTO walk_request_dogs(request_id,dog_id,size_at_request,cost_at_request) VALUES (?,?,?,?)')
         .run(requestId, dogId, size, cost);
     },
-    setRequestStatus(id, status, walkerId) {
+    // walkerId를 주면 산책러와 매칭 시각도 함께 바꿉니다(매칭: 산책러+시각, 매칭 취소: null+null).
+    setRequestStatus(id, status, walkerId, matchedAt = null) {
       if (walkerId === undefined) db.prepare(`UPDATE walk_requests SET status=?,updated_at=${NOW} WHERE id=?`).run(status, id);
-      else db.prepare(`UPDATE walk_requests SET status=?,walker_id=?,updated_at=${NOW} WHERE id=?`).run(status, walkerId, id);
+      else db.prepare(`UPDATE walk_requests SET status=?,walker_id=?,matched_at=?,updated_at=${NOW} WHERE id=?`).run(status, walkerId, walkerId ? matchedAt : null, id);
     },
 
     // ---------- 지원 ----------

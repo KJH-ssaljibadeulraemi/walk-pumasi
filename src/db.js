@@ -70,6 +70,7 @@ CREATE TABLE IF NOT EXISTS walk_requests (
   fee INTEGER NOT NULL CHECK(fee >= 0),
   status TEXT NOT NULL DEFAULT 'OPEN' CHECK(status IN ('OPEN','MATCHED','COMPLETED','CANCELLED','NO_SHOW')),
   walker_id INTEGER REFERENCES users(id),
+  matched_at TEXT,   -- 수락(매칭)된 시각: 15분 무료 취소 기준
   created_at TEXT NOT NULL DEFAULT ${NOW},
   updated_at TEXT NOT NULL DEFAULT ${NOW},
   CHECK(cost = reward + fee),
@@ -251,6 +252,12 @@ export function openDb(path = defaultDbPath) {
   // 비상 연락처 추가 전 DB: 데이터를 지우지 않고 열만 추가합니다.
   if (!db.prepare('PRAGMA table_info(users)').all().some(c => c.name === 'phone'))
     db.exec("ALTER TABLE users ADD COLUMN phone TEXT NOT NULL DEFAULT ''");
+  // 취소 수수료 추가 전 DB: 매칭 시각 열을 추가하고, 매칭 중인 요청은 마지막 수락 이력 시각으로 채웁니다.
+  if (!db.prepare('PRAGMA table_info(walk_requests)').all().some(c => c.name === 'matched_at')) {
+    db.exec('ALTER TABLE walk_requests ADD COLUMN matched_at TEXT');
+    db.exec(`UPDATE walk_requests SET matched_at=(SELECT MAX(h.created_at) FROM request_history h WHERE h.request_id=walk_requests.id AND h.action='ACCEPT')
+      WHERE status='MATCHED'`);
+  }
   // 게시글 신고 추가 전 DB: 숨김 열만 추가합니다(신고 표는 위 CREATE TABLE IF NOT EXISTS로 생김).
   if (!db.prepare('PRAGMA table_info(posts)').all().some(c => c.name === 'is_hidden'))
     db.exec('ALTER TABLE posts ADD COLUMN is_hidden INTEGER NOT NULL DEFAULT 0 CHECK(is_hidden IN (0,1))');
