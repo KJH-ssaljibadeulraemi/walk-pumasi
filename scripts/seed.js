@@ -90,5 +90,5 @@ for (const who of [bori, walker1]) live.setLike(who, r3.id, true);
 live.setLike(walker2, r2.id, true);
 live.setLike(coco, b1.id, true);
 
-console.log('예시 데이터를 넣었습니다. 계정: admin, bori_mom, coco_dad, hodu_nuna, walker_min, walker_ji (비밀번호는 DEMO_PASSWORD)');
+console.log('예시 데이터를 넣었습니다. 계정: admin, bori_mom, coco_dad, hodu_nuna, walker_min, walker_ji (비밀번호: 방금 DEMO_PASSWORD로 입력한 값)');
 db.close();
