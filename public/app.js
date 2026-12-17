@@ -376,7 +376,12 @@ views.detail = async (id) => {
   const v = r.viewer;
   let actions = '';
   if (v.isOwner) {
-    if (r.status === 'OPEN' || (r.status === 'MATCHED' && beforeDeadline)) actions += `<button class="btn danger" id="cancel">부탁 취소하기 (${paw(r.cost)} 돌려받기)</button>`;
+    const q = r.cancelQuote;
+    if (r.status === 'OPEN' || (r.status === 'MATCHED' && beforeDeadline)) {
+      actions += `<button class="btn danger" id="cancel">부탁 취소하기 (${paw(q.refund)} 돌려받기)</button>`;
+      if (q.freeUntil) actions += `<span class="muted small">매칭 후 15분 무료 취소 · <b>${hhmm(q.freeUntil)}</b>까지 (이후엔 취소 수수료 10%)</span>`;
+      else if (q.penalty) actions += `<span class="muted small">취소 수수료 ${paw(q.penalty)} · 이 중 ${paw(q.walkerShare)}은 시간을 비워 둔 ${esc(r.walkerName)}님께 보상돼요</span>`;
+    }
     if (r.status === 'MATCHED') actions += started
       ? `<button class="btn green" id="complete">산책 완료 확인 → ${esc(r.walkerName)}님께 ${paw(r.reward)} 적립</button>`
         + (noShowOpen ? `<button class="btn danger" id="noshow">산책러가 오지 않았어요 (노쇼 신고 · ${paw(r.cost)} 돌려받기)</button>` : '')
@@ -428,7 +433,13 @@ views.detail = async (id) => {
 
   const on = (sel, fn) => { const b = document.getElementById(sel); if (b) b.onclick = () => act(b, fn); };
   const reload = async (msg) => { toast(msg); await refreshMe(); renderNav(); await views.detail(id); };
-  on('cancel', async () => { if (!confirm('산책 부탁을 취소할까요? 걸어둔 발자국은 전부 돌려받아요.')) return; await api(`/api/requests/${id}/cancel`, { method: 'POST', body: {} }); await reload('부탁을 취소하고 발자국을 돌려받았어요.'); });
+  on('cancel', async () => {
+    const q = r.cancelQuote;
+    const msg = q.penalty ? `지금 취소하면 취소 수수료 ${n(q.penalty)} 발자국을 빼고 ${n(q.refund)} 발자국을 돌려받아요.
+(${r.walkerName}님 보상 ${n(q.walkerShare)} · 플랫폼 ${n(q.platformShare)})
+
+정말 취소할까요?` : `산책 부탁을 취소할까요? 걸어둔 발자국 ${n(q.refund)}개를 전부 돌려받아요.`;
+    if (!confirm(msg)) return; await api(`/api/requests/${id}/cancel`, { method: 'POST', body: {} }); await reload(r.cancelQuote.penalty ? `취소했어요. ${n(r.cancelQuote.refund)} 발자국을 돌려받았어요.` : '부탁을 취소하고 발자국을 전부 돌려받았어요.'); });
   on('noshow', async () => { if (!confirm(`${r.walkerName}님이 오지 않았나요? 노쇼로 신고하면 산책은 종료되고 걸어둔 발자국을 전부 돌려받아요.`)) return; await api(`/api/requests/${id}/no-show`, { method: 'POST', body: {} }); await reload('노쇼로 처리하고 발자국을 돌려받았어요.'); });
   on('walkercancel', async () => { if (!confirm('매칭을 취소할까요? 이 요청은 다시 모집 상태가 되고, 같은 요청에 다시 지원할 수 없어요.')) return; await api(`/api/requests/${id}/walker-cancel`, { method: 'POST', body: {} }); await reload('매칭을 취소했어요. 보호자가 다른 산책러를 고를 수 있어요.'); });
   on('complete', async () => { await api(`/api/requests/${id}/complete`, { method: 'POST', body: {} }); await reload('산책 완료! 산책러에게 발자국이 적립됐어요.'); });
@@ -501,13 +512,13 @@ function ledgerPane(ledger) {
   const earned = sum(cur, l => l.type === 'REWARD'), charged = sum(cur, l => l.type === 'PURCHASE' || l.type === 'SIGNUP');
   const net = sum(cur, l => l.type === 'HOLD' || l.type === 'REFUND');   // 걸어둔 것 − 돌려받은 것
   const summary = `<div class="ledger-sum" aria-label="${thisMonth} 요약">
-    <div><span>${thisMonth} 산책 적립</span><b class="plus">+${n(earned)}</b></div>
+    <div><span>${thisMonth} 산책 적립·보상</span><b class="plus">+${n(earned)}</b></div>
     <div><span>충전·가입 보너스</span><b>+${n(charged)}</b></div>
     <div><span>산책 부탁에 쓴 발자국</span><b class="minus">${n(net)}</b></div></div>`;
   const months = [...new Set(ledger.map(l => ym(l.createdAt)))];
   return summary + months.map(m => `<h3 class="month">${m}</h3><table><tr><th>일시</th><th>내용</th><th class="num">변동</th><th class="num">잔액</th></tr>${
     ledger.filter(l => ym(l.createdAt) === m).map(l => `<tr>
-      <td class="small">${esc(fmt(l.createdAt))}</td><td>${LEDGER[l.type]}${l.requestId ? ` <a class="small muted" href="#/requests/${l.requestId}">#${l.requestId}</a>` : ''}</td>
+      <td class="small">${esc(fmt(l.createdAt))}</td><td>${l.type === 'REWARD' && l.requestStatus === 'CANCELLED' ? '취소 보상' : l.type === 'FEE' && l.requestStatus === 'CANCELLED' ? '취소 수수료' : LEDGER[l.type]}${l.requestId ? ` <a class="small muted" href="#/requests/${l.requestId}">#${l.requestId}</a>` : ''}</td>
       <td class="num ${l.amount > 0 ? 'plus' : 'minus'}">${l.amount > 0 ? '+' : ''}${n(l.amount)}</td><td class="num">${n(l.balanceAfter)}</td></tr>`).join('')}</table>`).join('');
 }
 
