@@ -87,6 +87,7 @@ export function createService(repo, { now = () => new Date() } = {}) {
         const { r } = chatAccess(actor, requestId, walkerId);
         const { canSend, closedReason } = chatSendable(r, walkerId);
         if (!canSend) throw invalidState(closedReason);
+        repo.markChatRead(requestId, walkerId, actor.id);   // 답장했다면 상대 메시지는 읽은 것
         const id = repo.insertChat(requestId, walkerId, actor.id, body);
         return repo.chatMessages(requestId, walkerId, { afterId: id - 1, limit: 1 })[0];
       });

@@ -53,6 +53,10 @@ test('CH02 보호자는 지원자에게는 먼저 말을 걸 수 있지만, 아�
   await f.apply('walker2', req.id);
   assert.equal((await room('owner', 'walker2')).status, 200, '지원자와는 메시지 없이도 방을 열 수 있음');
   assert.equal((await send('owner', 'walker2', '지원 고마워요. 내일 시간 괜찮으세요?')).status, 201);
+  // 답장하면 상대 메시지는 읽음 처리된다
+  await send('walker2', 'walker2', '네 괜찮아요!');
+  assert.equal((await send('owner', 'walker2', '좋아요')).status, 201);
+  assert.equal((await f.request('/api/chats/unread', { token: f.tok('owner') })).data.unread, 0);
 });
 
 test('CH03 다른 구 사용자·제3자·보호자 자신과의 방은 막히고, 잘못된 입력은 400 (저장 없음)', async t => {
