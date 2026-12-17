@@ -61,7 +61,7 @@ COMPLETED · CANCELLED · NO_SHOW는 종료 상태로, 이후 변경은 409로 �
 | 서버 | Express 5.3.0, jsonwebtoken 9.0.3 |
 | DB | SQLite (Node 내장 `node:sqlite`, 파일 DB) |
 | 화면 | HTML · CSS · JavaScript (프레임워크 없음, 서버가 정적 파일로 제공), 로고 글꼴 Jua(OFL, `public/fonts`에 포함), 사진이 없을 때는 SVG 일러스트 |
-| 테스트 | Node 내장 `node:test` (81개) |
+| 테스트 | Node 내장 `node:test` (85개) |
 
 ## 폴더 구조
 
@@ -202,6 +202,9 @@ docker exec -e DEMO_PASSWORD='...' walk-pumasi node --no-warnings scripts/seed.j
 | DELETE | `/api/comments/:id` | 작성자·관리자 | 댓글 삭제 |
 | POST / DELETE | `/api/posts/:id/like` | 로그인 (본인 글 제외) | 추천 / 추천 취소 (한 사람당 1번) |
 | POST | `/api/points/charge` | 로그인, `Idempotency-Key` 헤더 | 모의 충전 |
+| GET | `/api/chats`, `/api/chats/unread` | 로그인 | 내 대화방 목록(마지막 메시지·안 읽은 수) / 안 읽은 메시지 수 |
+| GET | `/api/requests/:id/chats/:walkerId?after=` | 보호자·그 산책러 | 대화방 열기(상대 메시지 읽음 처리), after 뒤 메시지만 |
+| POST | `/api/requests/:id/chats/:walkerId` | 보호자·그 산책러 | 메시지 보내기 (1~500자, 산책러 첫 연락은 같은 시·군·구, 보호자는 지원자·먼저 연락한 산책러에게만, 다른 사람과 매칭·취소되면 409) |
 | POST | `/api/posts/:id/report` | 로그인 (본인 글 제외) | 글 신고 (사유 SPAM\|ABUSE\|PRIVACY\|ETC, 한 글에 한 번, 대기 신고 3건이면 자동 숨김) |
 | GET | `/api/admin/summary`, `/api/admin/purchases` | 관리자 | 관리자 요약 |
 | GET | `/api/admin/reports` | 관리자 | 신고 검토 목록 (대기 신고가 있거나 숨긴 글) |
@@ -225,6 +228,7 @@ npm test
 | `07-noshow-walker-cancel` | 산책러 매칭 취소(재모집·지원자 복구·재지원 409·2시간 규칙), 노쇼 신고(환불·권한·시간 창·종료 상태), 노쇼/완료 동시 요청, 저장 실패 시 롤백 |
 | `08-community-contact` | 비상 연락처 저장·형식·공개 범위(매칭 중 당사자만), 글 작성 검증(산책로 정보), 목록 분류·우리 구·추천순, 수정·삭제 권한(관리자 삭제), 댓글, 추천 중복·동시 요청, 사진 저장 실패 시 글도 롤백, 검색(와일드카드 문자·길이 제한) |
 | `09-messages` | 오류 문구의 조사(을/를, 은/는)가 받침에 맞는지, API 오류 문구에 "(를)" 같은 겸용 조사가 없는지 |
+| `11-chat` | 질문·답장·대화방 목록·안 읽은 수·읽음 처리·새 메시지만 받기, 보호자 먼저 연락 제한, 다른 구·제3자·입력 오류 거절(저장 없음), 매칭·취소 후 읽기 전용 |
 | `10-reports` | 신고 권한·중복·입력 오류, 3건 자동 숨김과 공개 범위(작성자·관리자만), 관리자 숨김 확정·다시 공개와 신고 상태, 동시 신고 1인 1건 |
 | `04-consistency` | 중복 요청(완료·지원·수락·충전, 동시 요청 포함), **트리거로 저장 실패를 주입한 뒤 전체 롤백 확인**, 발자국 총량 보존 |
 
