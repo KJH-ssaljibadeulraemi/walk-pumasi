@@ -88,7 +88,7 @@ test('W06 모집중 취소 → 전액 환불, 대기 지원 탈락', async t => 
   f.assertConsistent(assert);
 });
 
-test('W07 매칭 후 취소: 시작 2시간 전까지는 환불, 그 이후는 409', async t => {
+test('W07 매칭 후 취소: 시작 2시간 전까지는 가능(취소 수수료 제외 환불), 그 이후는 409', async t => {
   const f = await basicSetup(t);
   const r = await f.createRequest('owner', [f.dog.id], { startInHours: 3 });
   const a = await f.apply('walker1', r.data.id);
@@ -102,7 +102,8 @@ test('W07 매칭 후 취소: 시작 2시간 전까지는 환불, 그 이후는 4
   f.clock.now = new Date(f.clock.now.getTime() - 1 * HOUR);   // 시작 2.5시간 전
   const ok = await f.cancel('owner', r.data.id);
   assert.equal(ok.status, 200);
-  assert.equal(f.points('owner'), 3000);
+  // 매칭 30분 뒤 취소라 15분 무료 취소는 지났음 → 2,000의 10%(200)를 뺀 1,800 환불 (자세한 규칙은 12-cancel-fee)
+  assert.equal(f.points('owner'), 2800);
   f.assertConsistent(assert);
 });
 
