@@ -135,6 +135,28 @@ DEMO_PASSWORD='...' npm run db:seed           # 예시 데이터 추가
 
 ## JCloud 배포
 
+**배포 주소: http://s.jedutools.io:44130**
+
+JCloud 인스턴스(Ubuntu 24.04, micro)는 내부 포트마다 공인 포트가 정해져 있습니다. 이 서버는 내부 3000번이 `s.jedutools.io:44130`, SSH(내부 7777번)가 `s.jedutools.io:14130`으로 연결됩니다. 실제 배포는 아래 **방법 B(Docker)**로 했습니다.
+
+```bash
+# 내 PC에서 접속 (키 파일은 저장소 밖에 보관)
+ssh -i ~/.ssh/<키 페어>.pem -p 14130 ubuntu@s.jedutools.io
+
+# 서버에서 한 번만: Docker 설치, JWT 비밀키를 권한 600 파일로 생성
+sudo apt-get install -y docker.io
+umask 077; echo "JWT_SECRET=$(openssl rand -hex 48)" > ~/walk.env
+
+# 코드 받기 → 이미지 빌드 → 실행 (업데이트할 때도 같은 순서)
+git clone https://github.com/KJH-ssaljibadeulraemi/walk-pumasi.git && cd walk-pumasi
+sudo docker build -t walk-pumasi .
+sudo docker rm -f walk-pumasi
+sudo docker run -d --name walk-pumasi --restart unless-stopped -p 3000:3000 \
+  --env-file ~/walk.env -e TZ=Asia/Seoul -v walk-data:/app/data walk-pumasi
+```
+
+DB는 `walk-data` 볼륨에 있어서 컨테이너를 다시 만들어도 데이터가 남습니다. 시연 계정 비밀번호는 로컬에서 쓰던 값과 다른 새 값으로 정했고, 서버에서 직접 입력해 화면·기록에 남지 않게 했습니다.
+
 `HOST=0.0.0.0`으로 실행해야 다른 컴퓨터에서 접속할 수 있습니다. 화면은 API를 **상대 경로**(`/api/...`)로 호출하므로, 배포 주소에서 열면 localhost가 아닌 배포 서버의 API를 사용합니다.
 
 **방법 A: Node로 직접 실행**
