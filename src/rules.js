@@ -53,3 +53,7 @@ export const REPORT_REASONS = ['SPAM', 'ABUSE', 'PRIVACY', 'ETC'];  // 광고·�
 export const REPORT_AUTO_HIDE = 3;   // 검토 대기 신고가 이만큼 쌓이면 관리자 확인 전까지 자동으로 숨깁니다.
 export const REPORT_DETAIL_MAX = 200;
 export const MODERATION_NOTE_MAX = 200;
+
+// ---------- 채팅 ----------
+export const CHAT_MAX = 500;          // 메시지 1개 최대 글자 수
+export const CHAT_PAGE = 200;         // 대화방에서 한 번에 불러오는 최근 메시지 수

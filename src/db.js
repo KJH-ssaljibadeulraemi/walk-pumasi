@@ -205,6 +205,19 @@ CREATE TABLE IF NOT EXISTS post_moderation (
   CHECK((action = 'AUTO_HIDE') = (admin_id IS NULL))
 );
 
+-- 산책 요청별 1:1 채팅: 대화방 = (요청, 산책러). 보내는 사람은 보호자 또는 그 산책러.
+CREATE TABLE IF NOT EXISTS chat_messages (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  request_id INTEGER NOT NULL REFERENCES walk_requests(id),
+  walker_id INTEGER NOT NULL REFERENCES users(id),
+  sender_id INTEGER NOT NULL REFERENCES users(id),
+  body TEXT NOT NULL CHECK(length(body) BETWEEN 1 AND 500),
+  read_at TEXT,
+  created_at TEXT NOT NULL DEFAULT ${NOW}
+);
+CREATE INDEX IF NOT EXISTS idx_chat_room ON chat_messages(request_id, walker_id, id);
+CREATE INDEX IF NOT EXISTS idx_chat_walker ON chat_messages(walker_id, id);
+
 CREATE INDEX IF NOT EXISTS idx_reports_post ON post_reports(post_id, status);
 CREATE INDEX IF NOT EXISTS idx_moderation_post ON post_moderation(post_id, id);
 CREATE INDEX IF NOT EXISTS idx_posts_category ON posts(category, is_deleted, id);

@@ -64,6 +64,34 @@ export function createService(repo, { now = () => new Date() } = {}) {
       return { name: u.name, phone: u.phone, role: otherId === r.walkerId ? 'WALKER' : 'OWNER' };
     },
 
+    // ===== 채팅 (산책 요청별 1:1) =====
+    // 대화방 = (요청, 산책러). 들어갈 수 있는 사람: 보호자, 그 산책러.
+    // - 산책러가 먼저 말을 걸려면 같은 시·군·구 이웃이어야 합니다(지원 규칙과 동일).
+    // - 보호자는 지원했거나 먼저 말을 건 산책러와만 대화할 수 있습니다(아무에게나 먼저 연락 불가).
+    // - 보낼 수 있는 때: 모집 중이거나, 매칭·완료된 산책의 그 산책러와의 방. 다른 사람과 매칭됐거나 취소되면 읽기만.
+    chatRoom(actor, requestId, walkerId, { afterId = 0 } = {}) {
+      const { r, walker } = chatAccess(actor, requestId, walkerId);
+      repo.markChatRead(requestId, walkerId, actor.id);   // 열어 본 사람 기준으로 상대 메시지를 읽음 처리
+      return {
+        request: { id: r.id, status: r.status, startAt: r.startAt, durationMin: r.durationMin, place: r.place, sigungu: r.sigungu, dong: r.dong,
+          ownerId: r.ownerId, ownerName: r.ownerName, dogs: r.dogs.map(d => ({ id: d.id, name: d.name, breedName: d.breedName, photoV: d.photoV })) },
+        walker: { id: walker.id, name: walker.name },
+        role: actor.id === r.ownerId ? 'OWNER' : 'WALKER',
+        ...chatSendable(r, walkerId),
+        messages: repo.chatMessages(requestId, walkerId, { afterId, limit: R.CHAT_PAGE })
+      };
+    },
+
+    sendChat(actor, requestId, walkerId, body) {
+      return inTransaction(() => {
+        const { r } = chatAccess(actor, requestId, walkerId);
+        const { canSend, closedReason } = chatSendable(r, walkerId);
+        if (!canSend) throw invalidState(closedReason);
+        const id = repo.insertChat(requestId, walkerId, actor.id, body);
+        return repo.chatMessages(requestId, walkerId, { afterId: id - 1, limit: 1 })[0];
+      });
+    },
+
     // ===== 커뮤니티 =====
     // 글 작성: 글 + 사진을 한 트랜잭션으로 저장합니다. 지역은 작성자의 현재 동네(스냅샷)입니다.
     createPost(actor, input) {
@@ -421,6 +449,35 @@ export function createService(repo, { now = () => new Date() } = {}) {
       });
     }
   };
+
+  // 채팅방에 들어갈 수 있는지 확인합니다. 통과하면 요청(r)과 산책러(walker)를 돌려줍니다.
+  function chatAccess(actor, requestId, walkerId) {
+    const r = repo.request(requestId);
+    if (!r) throw missing('산책 요청');
+    const walker = repo.user(walkerId);
+    if (!walker || walker.role === 'SYSTEM' || walkerId === r.ownerId) throw missing('대화 상대');
+    const started = repo.chatExists(requestId, walkerId) || !!repo.applicationByWalker(requestId, walkerId);
+    if (actor.id === r.ownerId) {
+      if (!started) throw forbidden('지원했거나 먼저 말을 건 산책러와만 대화할 수 있어요.');
+    } else if (actor.id === walkerId) {
+      // 처음 말을 거는 경우만 동네를 봅니다. (이미 시작한 대화는 이사 후에도 이어서 볼 수 있음)
+      const me = repo.user(actor.id);
+      if (!started && (me.sido !== r.sido || me.sigungu !== r.sigungu))
+        throw forbidden(`${r.sigungu} 이웃만 대화할 수 있어요. (내 동네: ${me.sigungu} ${me.dong})`);
+    } else {
+      throw forbidden('이 대화에 참여한 사람만 볼 수 있어요.');
+    }
+    return { r, walker };
+  }
+
+  function chatSendable(r, walkerId) {
+    if (r.status === 'OPEN') return { canSend: true, closedReason: null };
+    if ((r.status === 'MATCHED' || r.status === 'COMPLETED') && r.walkerId === walkerId) return { canSend: true, closedReason: null };
+    const closedReason = r.status === 'CANCELLED' ? '취소된 산책이라 더 이상 메시지를 보낼 수 없어요.'
+      : r.status === 'NO_SHOW' ? '노쇼로 끝난 산책이라 더 이상 메시지를 보낼 수 없어요.'
+      : '다른 산책러와 매칭된 요청이라 더 이상 메시지를 보낼 수 없어요.';
+    return { canSend: false, closedReason };
+  }
 
   // 사진 검사: data URL의 형식 표시는 믿지 않고, 실제 파일 앞부분(매직 바이트)으로 종류를 판별합니다.
   function parsePhoto(dataUrl) {

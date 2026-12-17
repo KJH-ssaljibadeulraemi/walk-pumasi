@@ -250,6 +250,40 @@ export function createRepository(db) {
         EXISTS(SELECT 1 FROM post_likes WHERE post_id=? AND user_id=?) AS liked`).get(postId, postId, userId);
     },
 
+    // ---------- 채팅 ----------
+    chatExists(requestId, walkerId) { return !!db.prepare('SELECT 1 FROM chat_messages WHERE request_id=? AND walker_id=? LIMIT 1').get(requestId, walkerId); },
+    insertChat(requestId, walkerId, senderId, body) {
+      const r = db.prepare('INSERT INTO chat_messages(request_id,walker_id,sender_id,body) VALUES (?,?,?,?)').run(requestId, walkerId, senderId, body);
+      return Number(r.lastInsertRowid);
+    },
+    // 최근 limit개를 시간 순서로. afterId를 주면 그 뒤 메시지만(새 메시지 확인용).
+    chatMessages(requestId, walkerId, { afterId = 0, limit = 200 } = {}) {
+      return db.prepare(`SELECT * FROM (SELECT m.id, m.sender_id AS senderId, m.body, m.read_at AS readAt, m.created_at AS createdAt
+        FROM chat_messages m WHERE m.request_id=? AND m.walker_id=? AND m.id>? ORDER BY m.id DESC LIMIT ?) ORDER BY id`)
+        .all(requestId, walkerId, afterId, limit);
+    },
+    // 상대가 보낸 안 읽은 메시지를 읽음으로 표시
+    markChatRead(requestId, walkerId, readerId) {
+      db.prepare(`UPDATE chat_messages SET read_at=${NOW} WHERE request_id=? AND walker_id=? AND sender_id<>? AND read_at IS NULL`)
+        .run(requestId, walkerId, readerId);
+    },
+    // 내가 들어간 대화방 목록: 내가 보호자인 요청의 방 + 내가 산책러인 방
+    chatRooms(userId) {
+      return db.prepare(`SELECT m.request_id AS requestId, m.walker_id AS walkerId, r.owner_id AS ownerId, r.status, r.start_at AS startAt,
+          r.dong, o.name AS ownerName, w.name AS walkerName,
+          (SELECT GROUP_CONCAT(d.name, ', ') FROM walk_request_dogs x JOIN dogs d ON d.id=x.dog_id WHERE x.request_id=r.id) AS dogNames,
+          (SELECT body FROM chat_messages l WHERE l.request_id=m.request_id AND l.walker_id=m.walker_id ORDER BY l.id DESC LIMIT 1) AS lastBody,
+          MAX(m.created_at) AS lastAt, MAX(m.id) AS lastId,
+          SUM(CASE WHEN m.sender_id<>? AND m.read_at IS NULL THEN 1 ELSE 0 END) AS unread
+        FROM chat_messages m JOIN walk_requests r ON r.id=m.request_id JOIN users o ON o.id=r.owner_id JOIN users w ON w.id=m.walker_id
+        WHERE r.owner_id=? OR m.walker_id=?
+        GROUP BY m.request_id, m.walker_id ORDER BY lastId DESC`).all(userId, userId, userId);
+    },
+    chatUnread(userId) {
+      return db.prepare(`SELECT COUNT(*) AS n FROM chat_messages m JOIN walk_requests r ON r.id=m.request_id
+        WHERE (r.owner_id=? OR m.walker_id=?) AND m.sender_id<>? AND m.read_at IS NULL`).get(userId, userId, userId).n;
+    },
+
     // ---------- 게시글 신고·숨김 ----------
     reportOf(postId, userId) { return db.prepare('SELECT id, status FROM post_reports WHERE post_id=? AND reporter_id=?').get(postId, userId); },
     insertReport(postId, userId, reason, detail) {

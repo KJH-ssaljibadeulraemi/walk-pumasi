@@ -127,6 +127,21 @@ export function createApp({ db, secret, now }) {
   app.put('/api/me/phone', login, (req, res) => res.json(service.updatePhone(req.user, body(req, { phone }).phone)));
   app.get('/api/regions', (_req, res) => res.json(REGIONS));
   app.get('/api/me/ledger', login, (req, res) => res.json(repo.ledger(req.user.id)));
+
+  // ---------- 채팅 (산책 요청별 1:1, 대화방 = 요청 + 산책러) ----------
+  app.get('/api/chats', login, (req, res) => res.json(repo.chatRooms(req.user.id)));
+  app.get('/api/chats/unread', login, (req, res) => res.json({ unread: repo.chatUnread(req.user.id) }));
+  // ?after=마지막 메시지 번호 → 그 뒤 메시지만 (화면이 몇 초마다 새 메시지를 확인할 때 사용). 열면 상대 메시지를 읽음 처리.
+  app.get('/api/requests/:id/chats/:walkerId', login, (req, res) => {
+    const after = req.query.after === undefined ? 0 : Number(req.query.after);
+    if (!Number.isSafeInteger(after) || after < 0) throw bad('after는 0 이상의 정수여야 합니다.');
+    res.json(service.chatRoom(req.user, positiveId(req.params.id), positiveId(req.params.walkerId), { afterId: after }));
+  });
+  app.post('/api/requests/:id/chats/:walkerId', login, (req, res) => {
+    const id = positiveId(req.params.id), walkerId = positiveId(req.params.walkerId);
+    const b = body(req, { body: text('메시지', 1, R.CHAT_MAX) });
+    res.status(201).json(service.sendChat(req.user, id, walkerId, b.body));
+  });
   app.get('/api/me/requests', login, (req, res) => res.json(repo.requestsOfOwner(req.user.id)));
   app.get('/api/me/applications', login, (req, res) => res.json(repo.applicationsOf(req.user.id)));
   app.get('/api/me/walks', login, (req, res) => res.json(repo.requestsOfWalker(req.user.id)));
