@@ -12,7 +12,8 @@
     "start:env": "node --no-warnings --env-file=.env src/server.js",
     "test": "node --no-warnings --test tests/*.test.js",
     "db:seed": "node --no-warnings scripts/seed.js",
-    "db:reset": "node --no-warnings scripts/reset-db.js"
+    "db:reset": "node --no-warnings scripts/reset-db.js",
+    "db:refresh": "node --no-warnings scripts/refresh-demo.js"
   },
   "dependencies": {
     "express": "5.3.0",
