@@ -807,11 +807,18 @@ views.write = async (cat, editId) => {
   }); };
 };
 
+// 결제 요청 번호(Idempotency-Key). crypto.randomUUID는 HTTPS·localhost에서만 있어서
+// HTTP 배포 주소에서도 동작하는 getRandomValues로 32자리 16진수를 만듭니다.
+function newKey() {
+  if (window.isSecureContext && crypto.randomUUID) return crypto.randomUUID();
+  return Array.from(crypto.getRandomValues(new Uint8Array(16)), b => b.toString(16).padStart(2, '0')).join('');
+}
+
 views.charge = async () => {
   await refreshMe(); renderNav();
   const c = state.config.charge;
   // 결제 요청 번호: 같은 화면에서 버튼을 여러 번 눌러도 서버는 한 번만 충전합니다.
-  let key = crypto.randomUUID();
+  let key = newKey();
   $view.innerHTML = `<div class="narrow" style="max-width:560px"><h1>발자국 충전</h1><p class="sub">보유 <b class="cost">${paw(state.me.points)}</b> · 최대 ${paw(c.balanceLimit)}까지 보유할 수 있어요.</p>
     <form class="card" id="f">
       <div class="notice small" style="margin-top:0">모의 결제입니다. 실제로 돈이 나가지 않아요. (1 발자국 = ${c.wonPerPoint}원)</div>
@@ -825,9 +832,9 @@ views.charge = async () => {
     </form></div>`;
   const f = document.getElementById('f');
   const show = () => { document.getElementById('won').innerHTML = `결제 금액 <b class="big">${n((Number(f.amount.value) || 0) * c.wonPerPoint)}원</b> → <b>${paw(Number(f.amount.value) || 0)}</b>`; };
-  f.amount.oninput = () => { key = crypto.randomUUID(); show(); };
+  f.amount.oninput = () => { key = newKey(); show(); };
   $view.querySelectorAll('[data-add]').forEach(b => b.onclick = () => {
-    const add = Number(b.dataset.add); f.amount.value = add ? (Number(f.amount.value) || 0) + add : 0; key = crypto.randomUUID(); show();
+    const add = Number(b.dataset.add); f.amount.value = add ? (Number(f.amount.value) || 0) + add : 0; key = newKey(); show();
   });
   show();
   f.onsubmit = e => { e.preventDefault(); act(f.querySelector('button.primary'), async () => {
